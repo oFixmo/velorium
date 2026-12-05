@@ -1,0 +1,178 @@
+// Velorium — multiloader (Fabric + NeoForge) release build for Minecraft 26.3.
+//
+// Minecraft 26.3 ships unobfuscated with official (Mojang) names, so this
+// build needs no remapping pipeline (no Loom / NeoGradle). It mirrors the
+// mod's original module layout as three Gradle source sets in one project,
+// packaged into the single dual-metadata jar the mod has always shipped
+// (fabric.mod.json + META-INF/neoforge.mods.toml):
+//
+//   common   — dev.velorium.* except the two loader packages. Compiled
+//              against the VANILLA 26.3 client jar: this is load-bearing,
+//              not a preference. NeoForge's patches add an abstract
+//              setViewport(int,int,int,int) to renderpearl's RenderPass
+//              interface, which common code (render.LevelPass) implements
+//              in its vanilla form; compiling common against the patched
+//              jar fails, and the original build cannot have done so.
+//   fabric   — dev.velorium.fabric.** against the vanilla jar + Fabric
+//              loader / Fabric API.
+//   neoforge — dev.velorium.neoforge.** against the NeoForge-PATCHED client
+//              jar: the module calls TextureAtlas.getTextures(), a method
+//              that only exists in the patched game.
+//
+// Game artifacts are NOT redistributed with this project. `./gradlew
+// fetchGame` downloads the vanilla client jar + libraries from Mojang's
+// piston-meta into libs/. The patched jar
+// (libs/minecraft-client-patched-26.3.0.75-beta.jar) is produced by the
+// NeoForge installer — run it once against a 26.3 install and copy the jar
+// out of its libraries/net/neoforged/minecraft-client-patched/26.3.0.75-beta/.
+
+plugins {
+    id 'java'
+}
+
+group = 'dev.velorium'
+version = project.property('modVersion')
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
+}
+
+repositories {
+    mavenCentral()
+    maven { url = 'https://maven.fabricmc.net/' }
+    maven { url = 'https://maven.neoforged.net/releases' }
+    maven { url = 'https://api.modrinth.com/maven' }
+    maven { url = 'https://libraries.minecraft.net' }
+}
+
+sourceSets {
+    main {
+        java { srcDirs = [] }   // resources only; code lives in the three sets below
+    }
+    common {
+        java {
+            srcDirs = ['src/main/java']
+            include 'dev/velorium/**'
+            exclude 'dev/velorium/fabric/**'
+            exclude 'dev/velorium/neoforge/**'
+        }
+    }
+    fabric {
+        java {
+            srcDirs = ['src/main/java']
+            include 'dev/velorium/fabric/**'
+        }
+        compileClasspath += sourceSets.common.output
+    }
+    neoforge {
+        java {
+            srcDirs = ['src/main/java']
+            include 'dev/velorium/neoforge/**'
+        }
+        compileClasspath += sourceSets.common.output
+    }
+}
+
+dependencies {
+    // Shared compile surface: Mixin + MixinExtras + Sodium. Sodium is used
+    // via its Fabric distribution for compilation only — the NeoForge
+    // distribution is a JarJar shell whose classes are not javac-visible,
+    // while the Fabric jar carries the identical net.caffeinemc.mods.sodium
+    // class surface flat. At runtime each loader uses its own Sodium build,
+    // as the mod's metadata requires.
+    commonCompileOnly('net.fabricmc:sponge-mixin:0.17.4+mixin.0.8.7') { transitive = false }
+    commonCompileOnly('io.github.llamalad7:mixinextras-neoforge:0.5.5') { transitive = false }
+    commonCompileOnly('maven.modrinth:sodium:mc26.3-0.9.4-beta.2-fabric') { transitive = false }
+    commonCompileOnly files('libs/minecraft-26.3-client.jar')
+    commonCompileOnly fileTree(dir: 'libs/mc-libraries', include: '**/*.jar', exclude: '**/*-natives-*.jar')
+
+    fabricCompileOnly('net.fabricmc:fabric-loader:0.20.1') { transitive = false }
+    fabricCompileOnly('net.fabricmc:sponge-mixin:0.17.4+mixin.0.8.7') { transitive = false }
+    fabricCompileOnly('io.github.llamalad7:mixinextras-neoforge:0.5.5') { transitive = false }
+    fabricCompileOnly('maven.modrinth:sodium:mc26.3-0.9.4-beta.2-fabric') { transitive = false }
+    fabricCompileOnly 'net.fabricmc.fabric-api:fabric-key-mapping-api-v1:2.1.1+eef706a05d'
+    fabricCompileOnly 'net.fabricmc.fabric-api:fabric-lifecycle-events-v1:4.1.11+ffef5f675d'
+    fabricCompileOnly files('libs/minecraft-26.3-client.jar')
+    fabricCompileOnly fileTree(dir: 'libs/mc-libraries', include: '**/*.jar', exclude: '**/*-natives-*.jar')
+
+    neoforgeCompileOnly('net.neoforged:neoforge:26.3.0.75-beta:universal') { transitive = false }
+    neoforgeCompileOnly('net.neoforged.fancymodloader:loader:12.0.12') { transitive = false }
+    neoforgeCompileOnly('net.neoforged.fancymodloader:earlydisplay:12.0.12') { transitive = false }
+    neoforgeCompileOnly('net.neoforged:bus:8.0.5') { transitive = false }
+    neoforgeCompileOnly('net.neoforged:mergetool:2.0.7:api') { transitive = false }
+    neoforgeCompileOnly('org.apache.maven:maven-artifact:3.10.0') { transitive = false }
+    neoforgeCompileOnly('net.fabricmc:sponge-mixin:0.17.4+mixin.0.8.7') { transitive = false }
+    neoforgeCompileOnly('io.github.llamalad7:mixinextras-neoforge:0.5.5') { transitive = false }
+    neoforgeCompileOnly('maven.modrinth:sodium:mc26.3-0.9.4-beta.2-fabric') { transitive = false }
+    neoforgeCompileOnly files('libs/minecraft-client-patched-26.3.0.75-beta.jar')
+    neoforgeCompileOnly fileTree(dir: 'libs/mc-libraries', include: '**/*.jar', exclude: '**/*-natives-*.jar')
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 25
+    // The shipped jar carries no mixin refmap (both loaders run the named
+    // game), and the original build ran no annotation processing either.
+    options.compilerArgs += ['-proc:none', '-Xmaxerrs', '100000', '-nowarn']
+    // In-process compilation: no worker-daemon fork (matches the daemon heap
+    // in gradle.properties; also avoids a second JVM hop on small machines).
+}
+
+jar {
+    archiveFileName = "velorium-${project.property('modVersion')}_mc${project.property('mcVersion')}.jar"
+    from(sourceSets.common.output, sourceSets.fabric.output, sourceSets.neoforge.output)
+    manifest {
+        attributes 'Manifest-Version': '1.0'
+    }
+}
+
+// ---------------------------------------------------------------------------
+// fetchGame: download the genuine Minecraft 26.3 client jar and its library
+// set from Mojang's piston-meta into libs/ (nothing is redistributed).
+// ---------------------------------------------------------------------------
+tasks.register('fetchGame') {
+    description = 'Downloads the Minecraft 26.3 client jar + libraries from Mojang into libs/'
+    group = 'setup'
+    doLast {
+        def slurper = new groovy.json.JsonSlurper()
+        def manifest = slurper.parse(new URL('https://piston-meta.mojang.com/mc/game/version_manifest_v2.json'))
+        def entry = manifest.versions.find { it.id == project.property('mcVersion') }
+        if (entry == null) throw new GradleException("Minecraft ${project.property('mcVersion')} not in piston-meta manifest")
+        def vjson = slurper.parse(new URL(entry.url))
+        def osName = System.getProperty('os.name').toLowerCase().contains('windows') ? 'windows' :
+                     System.getProperty('os.name').toLowerCase().contains('mac') ? 'osx' : 'linux'
+
+        def download = { String url, File dest ->
+            if (dest.exists() && dest.length() > 0) return
+            dest.parentFile.mkdirs()
+            new URL(url).withInputStream { inStream ->
+                dest.withOutputStream { out -> out << inStream }
+            }
+            logger.lifecycle("fetched ${dest.name}")
+        }
+
+        download(vjson.downloads.client.url, file('libs/minecraft-26.3-client.jar'))
+
+        vjson.libraries.each { lib ->
+            boolean allowed = true
+            if (lib.rules) {
+                allowed = false
+                lib.rules.each { rule ->
+                    boolean osOk = !rule.os || rule.os.name == osName
+                    boolean featOk = !rule.features
+                    if (osOk && featOk) allowed = (rule.action == 'allow')
+                }
+            }
+            if (!allowed) return
+            def artifact = lib.downloads?.artifact
+            if (artifact) download(artifact.url, file("libs/mc-libraries/${artifact.path}"))
+            def natives = lib.natives?.get(osName)
+            if (natives && lib.downloads?.classifiers?.get(natives)) {
+                def nat = lib.downloads.classifiers[natives]
+                download(nat.url, file("libs/mc-libraries/${nat.path}"))
+            }
+        }
+        logger.lifecycle('Game artifacts ready under libs/')
+    }
+}

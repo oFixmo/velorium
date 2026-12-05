@@ -1,0 +1,29 @@
+# Build outputs
+build/
+.gradle/
+out/
+bin/
+
+# Local game runs / test rig
+run/
+runs/
+logs/
+*.log
+
+# Downloaded dependencies and game jars (fetched by the build, never committed)
+deps/
+libs/
+realpacks/
+testpacks/
+
+# IDE / editor
+.idea/
+*.iml
+.classpath
+.project
+.settings/
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db

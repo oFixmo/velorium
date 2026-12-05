@@ -1,0 +1,158 @@
+package dev.velorium.dh;
+
+import dev.velorium.Velorium;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import org.joml.Vector2f;
+
+public final class DhDepth {
+   private static final String DELAYED = "com.seibel.distanthorizons.api.DhApi$Delayed";
+   private static final String CLIENT_API = "com.seibel.distanthorizons.core.api.internal.ClientApi";
+   private static Field renderParamsField;
+   private static Field dhProjectionField;
+   private static Field projectionScaleField;
+   private static Field projectionOffsetField;
+   private static Field configsField;
+   private static Method graphicsMethod;
+   private static Method renderDistanceMethod;
+   private static Method renderingEnabledMethod;
+   private static Method valueMethod;
+   private static final int CHUNK = 16;
+   private static boolean resolved;
+   private static boolean usable;
+   private static boolean distanceUsable = true;
+
+   private DhDepth() {
+   }
+
+   public static boolean zRow(Vector2f dest) {
+      if (!resolved) {
+         resolve();
+      }
+
+      if (!usable) {
+         return false;
+      } else {
+         try {
+            Object params = renderParamsField.get(null);
+            Object matrix = params == null ? null : dhProjectionField.get(params);
+            if (matrix == null) {
+               return false;
+            } else {
+               float offset = projectionOffsetField.getFloat(matrix);
+               if (offset == 0.0F) {
+                  return false;
+               } else {
+                  dest.set(projectionScaleField.getFloat(matrix), offset);
+                  return true;
+               }
+            }
+         } catch (RuntimeException | LinkageError | ReflectiveOperationException var4) {
+            usable = false;
+            Velorium.logger()
+               .warn(
+                  "Distant Horizons' projection cannot be read, so its depth cannot be converted and its far terrain will stay flat for the rest of this session",
+                  var4
+               );
+            return false;
+         }
+      }
+   }
+
+   public static boolean planes(float scale, float offset, Vector2f dest) {
+      if (scale <= 0.0F) {
+         return false;
+      } else {
+         dest.set(offset / (1.0F + scale), offset / scale);
+         return true;
+      }
+   }
+
+   public static int renderDistanceBlocks() {
+      if (!resolved) {
+         resolve();
+      }
+
+      if (usable && distanceUsable && renderingEnabled()) {
+         try {
+            Object configs = configsField.get(null);
+            if (configs == null) {
+               return -1;
+            } else {
+               Object value = renderDistanceMethod.invoke(graphicsMethod.invoke(configs));
+               return valueMethod.invoke(value) instanceof Integer chunks ? chunks * 16 : -1;
+            }
+         } catch (RuntimeException | LinkageError | ReflectiveOperationException var4) {
+            distanceUsable = false;
+            Velorium.logger()
+               .warn(
+                  "Distant Horizons' render distance cannot be read, so for the rest of this session a pack is given the game's own distance, counted in CHUNKS, while it is still told the far terrain is there and still given that mod's clip planes. A pack that measures a length against that distance will fog the far terrain far too close",
+                  var4
+               );
+            return -1;
+         }
+      } else {
+         return -1;
+      }
+   }
+
+   public static boolean usable() {
+      return usable;
+   }
+
+   public static boolean present() {
+      if (!resolved) {
+         resolve();
+      }
+
+      return usable && renderingEnabled();
+   }
+
+   private static boolean renderingEnabled() {
+      try {
+         Object configs = configsField.get(null);
+         if (configs == null) {
+            return false;
+         } else {
+            Object value = renderingEnabledMethod.invoke(graphicsMethod.invoke(configs));
+            return valueMethod.invoke(value) instanceof Boolean on && on;
+         }
+      } catch (RuntimeException | LinkageError | ReflectiveOperationException var4) {
+         usable = false;
+         Velorium.logger().warn("Distant Horizons' rendering switch cannot be read, so its far terrain will stay flat for the rest of this session", var4);
+         return false;
+      }
+   }
+
+   private static void resolve() {
+      resolved = true;
+
+      try {
+         Class<?> delayed = Class.forName("com.seibel.distanthorizons.api.DhApi$Delayed");
+         resolveProjection();
+         configsField = delayed.getField("configs");
+         graphicsMethod = configsField.getType().getMethod("graphics");
+         renderDistanceMethod = graphicsMethod.getReturnType().getMethod("chunkRenderDistance");
+         renderingEnabledMethod = graphicsMethod.getReturnType().getMethod("renderingEnabled");
+         valueMethod = renderDistanceMethod.getReturnType().getMethod("getValue");
+         usable = true;
+         Velorium.logger().info("Distant Horizons found, its far terrain's volume, planes and switch will be read");
+      } catch (ClassNotFoundException var1) {
+         usable = false;
+      } catch (RuntimeException | ReflectiveOperationException var2) {
+         usable = false;
+         Velorium.logger()
+            .info("Distant Horizons is installed but not in a shape a projection can be read out of, so its far terrain will stay flat: {}", var2.toString());
+      }
+   }
+
+   private static void resolveProjection() throws ReflectiveOperationException {
+      Class<?> clientApi = Class.forName("com.seibel.distanthorizons.core.api.internal.ClientApi", false, DhDepth.class.getClassLoader());
+      renderParamsField = clientApi.getDeclaredField("RENDER_PARAMS");
+      renderParamsField.setAccessible(true);
+      dhProjectionField = renderParamsField.getType().getField("dhProjectionMatrix");
+      Class<?> matrixType = dhProjectionField.getType();
+      projectionScaleField = matrixType.getField("m22");
+      projectionOffsetField = matrixType.getField("m23");
+   }
+}

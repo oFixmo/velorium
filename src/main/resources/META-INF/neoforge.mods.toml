@@ -1,0 +1,71 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "LGPL-3.0-only"
+issueTrackerURL = "https://github.com/velorum-shaders/velorum/issues"
+
+[[mods]]
+modId = "velorium"
+version = "0.2.0"
+displayName = "Velorium"
+displayURL = "https://github.com/velorum-shaders/velorum"
+logoFile = "velorium.png"
+# The same square image under the key current NeoForge reads, which it asks for beside logoFile: a
+# development client that finds logoFile alone stops on a warning screen before the title screen.
+iconFile = "velorium.png"
+authors = "fixmo"
+displayTest = "IGNORE_ALL_VERSION"
+description = '''OptiFine-format shader packs, on Minecraft's native Vulkan renderer'''
+
+# Sodium reads this block out of every mod's own metadata and turns the named mixin off.
+# features.render.world.sky hides the whole sky pass whenever the camera is in a fluid, which with a
+# pack loaded means no sky at all: none of the six elements is drawn, so none of the pack's sky
+# programs runs. LevelRendererSkyMixin puts the same answer back where no pack draws the sky.
+[mods."sodium:options"]
+"mixin.features.render.world.sky" = false
+
+# The class Sodium builds to be handed its config builder, which is where the settings screen is put
+# into the video settings. Sodium reads it from the metadata here and from an entry point in
+# fabric.mod.json on the other side; it also offers an annotation of its own for this, and the
+# metadata is taken instead because it leaves the class free of anything either loader brings.
+# This block is the mod's own properties and is read by mod id, so it does not belong under the
+# [[mods]] entry above however much it looks like it should.
+[modproperties.velorium]
+"sodium:config_api_user" = "dev.velorium.sodium.ConfigEntry"
+
+[[mixins]]
+config = "velorium.mixins.json"
+
+# The engine's mixins that differ between the games this jar can be built for. The common module
+# holds one file of this name per game, under src/mc<version>/, and a build takes the one for the
+# game it is built for, so this entry names whichever that was.
+[[mixins]]
+config = "velorium-game.mixins.json"
+
+# The engine's own mixins are in the common module and are listed above. This last config is
+# the handful that exist on this loader alone, which on 26.2 is the refusal of the early loading
+# window and on 26.3 is nothing: it names classes of NeoForge's, so it could not live where the
+# Fabric module reads.
+[[mixins]]
+config = "velorium-neoforge.mixins.json"
+
+[[dependencies.velorium]]
+modId = "minecraft"
+type = "required"
+versionRange = "[26.3,26.4)"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.velorium]]
+modId = "neoforge"
+type = "required"
+versionRange = "[26.3.0.16-beta,26.4)"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.velorium]]
+modId = "sodium"
+type = "required"
+reason = "Velorium renders through Sodium, which owns the Vulkan command submission."
+versionRange = "[0.9,0.10)"
+ordering = "AFTER"
+side = "CLIENT"
