@@ -340,3 +340,28 @@ changelogs; this addendum is the compressed record.
   through the fold — and the shimmer remains open.
 - No other changes. No claim is made that SEUS PTGI E12 or Eclipse work on
   real hardware; both remain unconfirmed on a real PC.
+
+## 17. Addendum — 0.2.5 (2026-12-06)
+
+- **Startup crash with Iris 1.12 fixed (FLAWLOG item 41, IRIS-OVERLAY-1).**
+  With Iris 1.12.3 installed, the game died while building Sodium's config:
+  "Multiple overlays for option 'sodium:quality.filtering_mode'! Sources:
+  iris and velorium". Sodium permits exactly one overlay per option. Iris
+  1.12 registers an overlay for that option; Velorium's own overlay
+  registration was gated only on Iris being the drawing backend, so on the
+  Vulkan-native game — where Velorium draws and Iris is installed but
+  inert — both overlays registered and the config build threw. Pre-1.12
+  Iris did not overlay this option, which is why the combination only
+  broke after the Iris update. Fix: the FILTERING overlay is registered
+  only when the Iris jar is absent (classpath probe in `ConfigEntry`,
+  gated by `IrisBeside`); when Iris is present its overlay, which carries
+  an identical policy, stands for both. FILTERING is the only option
+  Velorium overlays — audited; all other Velorium settings are its own
+  `velorium:*` options and cannot collide this way. The exact crash was
+  reproduced on the test rig with the shipped 0.2.4 jar and the reported
+  mod set (Iris 1.12.3, OneConfig 1.11.0, Polydium 1.4.33 — the latter two
+  are bystanders, not parties to the failure); 0.2.5 loads clean with
+  that set.
+- No other changes. The iterationT End shimmer remains open. No claim is
+  made that SEUS PTGI E12 or Eclipse work on real hardware; both remain
+  unconfirmed on a real PC.

@@ -2122,3 +2122,78 @@ zip's PORT-262-README.md exists only inside the zips and was
 carried verbatim, as before). Staged: velorium-0.2.4_mc26.3.jar,
 velorium-0.2.4_mc26.2.jar, velorium-0.2.4-source.zip,
 velorium-0.2.4_mc26.2-source.zip.
+
+## 41. IRIS-OVERLAY-1 (FIXED in 0.2.5): with Iris 1.12 installed, the game
+crashed on load — "Multiple overlays for option
+'sodium:quality.filtering_mode'! Sources: iris and velorium"
+
+User-reported 2026-12-06 on a real PC (0.2.4, Fabric 26.3, Sodium
+0.9.3-beta.1, Iris 1.12.3, OneConfig 1.11.0 + Polydium 1.4.33 in the
+mod set; his clean latest.log without Velorium in it ran fine, which
+isolated the trigger to Velorium's presence — OneConfig/Polydium
+themselves are not parties to the failure).
+
+Cause: Sodium allows exactly ONE overlay per option and throws
+IllegalArgumentException while building its config when two mods
+overlay the same one. Iris 1.12 registers an overlay for
+sodium:quality.filtering_mode with the same policy as Velorium's
+(RGSS removed while a pack is active, every method otherwise).
+Velorium's overlay registration was gated only on
+HostReport.otherBackend() — "skip when Iris is the one drawing"
+(the OpenGL backend). On the Vulkan-native game Velorium draws,
+Iris is installed but inert, both overlays registered, and the
+game died at config build, before any world. Pre-1.12 Iris did not
+overlay this option, which is why 0.2.4 passed the rig (Iris
+1.11.7-era behaviour) and his older stack.
+
+Fix (ConfigEntry.registerConfigLate, both trees): the FILTERING
+overlay is now registered only when Iris is NOT installed at all —
+condition `!HostReport.otherBackend() && !IrisBeside.installed()`.
+IrisBeside.installed() probes the classpath for
+net/irisshaders/iris/Iris.class, so it is true whenever the Iris
+jar is present, whichever backend draws. When Iris is present its
+overlay stands for both (identical policy); against an Iris too
+old to overlay, nothing restricts the filtering choice while a
+pack draws — cosmetic, not a crash. Audit: FILTERING is the ONLY
+option Velorium overlays (the single registerOptionOverlay call in
+each tree); every other Velorium setting is a velorium:* option of
+its own, which cannot collide this way.
+
+Class delta vs shipped 0.2.4, both versions: ConfigEntry (+ its
+synthetic inner) and the build identity — nothing else.
+Identities: 26.3 0.2.5+10d852ad5fa8c889, 26.2 0.2.5+fd9b07112f2d045e.
+
+Rig verification (work-oneconfig harness, run/fabric-oc game dir:
+Sodium beta1 + Fabric API + OneConfig 1.11.0 + PolyCompose 3.1.3 +
+Polydium 1.4.33 + Iris 1.12.3, PTGI_E12, quickplay):
+- Repro, shipped 0.2.4 jar: crash-2026-12-06_14.56.31-client.txt —
+  "Failed to build config options", the exact IllegalArgumentException
+  above at Config.applyOptionChanges (run2-full.log).
+- Fixed, 0.2.5 jar (run4-fixed025.log): zero "Multiple overlays",
+  config builds, the PTGI_E12 chain goes live, the player joins the
+  world. The run later died of a NullPointerException in
+  MultiPlayerGameMode.ensureHasSentCarriedItem (player null during
+  the join window) — a control run of the SAME mod set with an
+  empty jar in Velorium's place (run5-control-novel.log, crash
+  15.07.43) reproduces that NPE identically, so it is a property of
+  this mod set under quickplay+lavapipe on the rig, independent of
+  Velorium and of this fix; it is not shipped behaviour and is not
+  chased here.
+- Sanity on the staged 0.2.5 jar (work022 harness): E12 terrain-band
+  luminance 98.7 / 97.2 / 96.6 across the three settled views
+  (healthy 80–110; the crushed band is ~28–35), no checkerboard on
+  visual inspection. FSR toggle present and default off: with
+  upscaling.txt holding only mode=quality (no fsr key) the game
+  logs "Upscale path: plain bilinear, FSR off". Derivative
+  (Derivative2510) pen scene: animals lit — cow-body interior mean
+  (70,65,59) with 5.4% of pixels <25, pig (138,96,84) at 1.0%
+  (the danim022f fixed family; the black control read (13,17,16)
+  at 95.3%) — the 0.2.3 FallbackFrame fix is intact.
+
+Source zips were built LAST, from the final trees, mirroring the
+0.2.4 zips' entry lists, and byte-verified against the trees:
+501 files (26.3) + 977 files (26.2), zero differences (the 26.2
+zip's PORT-262-README.md exists only inside the zips and was
+carried verbatim, as before). Staged: velorium-0.2.5_mc26.3.jar,
+velorium-0.2.5_mc26.2.jar, velorium-0.2.5-source.zip,
+velorium-0.2.5_mc26.2-source.zip.

@@ -44,10 +44,24 @@ the game's Vulkan pipeline via Sodium. One jar works on both Fabric and NeoForge
 - Fabric Loader ≥ 0.19.3 **or** NeoForge 26.3.x
 - On Fabric: Fabric API (key-mapping and lifecycle modules)
 
-## Status — 0.2.4 (2026-12-06)
+## Status — 0.2.5 (2026-12-06)
 
 Velorium is in active development. Current state, stated plainly:
 
+- **0.2.5 (crash fix):** with Iris 1.12 installed, the game crashed on load —
+  Sodium reported "Multiple overlays for option
+  'sodium:quality.filtering_mode'! Sources: iris and velorium" (FLAWLOG
+  item 41). Sodium allows exactly one overlay per option; Iris 1.12 began
+  overlaying the same filtering option Velorium overlays, and on the
+  Vulkan-native game both registered (Velorium's old gate only skipped when
+  Iris was the drawing backend; here Iris is installed but inert). The
+  FILTERING overlay is now registered only when the Iris jar is absent
+  (classpath probe, `IrisBeside`); when Iris is present, its overlay — with
+  an identical policy — stands for both. FILTERING is the only option
+  Velorium overlays; every other Velorium setting is its own `velorium:*`
+  option. Rig-verified: the exact crash reproduced on 0.2.4 with Iris
+  1.12.3 in the mod set, and 0.2.5 loads clean with that set. No rendering
+  changes.
 - **0.2.4:** FSR upscaling now has an explicit on/off toggle in the settings
   (config key `fsr`), and it is **off by default**. Off means the FSR 1
   EASU + RCAS passes are bypassed (plain bilinear upscale; the sharpening
