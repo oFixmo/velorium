@@ -85,7 +85,18 @@ public final class ConfigEntry implements ConfigEntryPoint {
          );
       }
 
-      if (!HostReport.otherBackend() && !IrisBeside.draws()) {
+      // Sodium allows exactly one overlay per option and throws while building
+      // its config when two mods overlay the same one (the 2026-12-06 crash:
+      // "Multiple overlays for option 'sodium:quality.filtering_mode'! Sources:
+      // iris and velorium"). Iris 1.12 registers an overlay for this very
+      // option with the same policy as ours — RGSS removed while a pack is
+      // active, every method otherwise — so whenever Iris is installed, its
+      // overlay stands for both and ours is not registered at all. The old
+      // condition skipped only when Iris was the one drawing (the OpenGL
+      // backend); on Vulkan, with this mod drawing, both registered and the
+      // game crashed on load. Against an Iris too old to overlay, nothing
+      // restricts the choice while a pack draws: a cosmetic case, not a crash.
+      if (!HostReport.otherBackend() && !IrisBeside.installed()) {
          options.registerOptionOverlay(
             FILTERING,
             builder.createEnumOption(FILTERING, TextureFilteringMethod.class)
