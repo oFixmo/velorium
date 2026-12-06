@@ -43,6 +43,7 @@ public final class ConfigEntry implements ConfigEntryPoint {
    private static final Identifier TEMPORAL_FOLD = Identifier.fromNamespaceAndPath("velorium", "temporal_fold");
    private static final Identifier UPSCALING_MODE = Identifier.fromNamespaceAndPath("velorium", "upscaling_mode");
    private static final Identifier UPSCALING_CUSTOM = Identifier.fromNamespaceAndPath("velorium", "upscaling_custom");
+   private static final Identifier FSR = Identifier.fromNamespaceAndPath("velorium", "fsr");
    private static final Identifier FSR_SHARPNESS = Identifier.fromNamespaceAndPath("velorium", "fsr_sharpness");
    private static final Identifier QUALITY_PRESET = Identifier.fromNamespaceAndPath("velorium", "quality_preset");
    private static final Identifier DYNAMIC_RESOLUTION = Identifier.fromNamespaceAndPath("velorium", "dynamic_resolution");
@@ -69,6 +70,7 @@ public final class ConfigEntry implements ConfigEntryPoint {
                      .addOption(qualityPreset(builder))
                      .addOption(upscalingMode(builder))
                      .addOption(upscalingCustom(builder))
+                     .addOption(fsr(builder))
                      .addOption(fsrSharpness(builder))
                      .addOption(dynamicResolution(builder))
                      .addOption(dynamicResolutionTarget(builder))
@@ -187,6 +189,16 @@ public final class ConfigEntry implements ConfigEntryPoint {
          .setImpact(OptionImpact.HIGH);
    }
 
+   private static OptionBuilder fsr(ConfigBuilder builder) {
+      return builder.createBooleanOption(FSR)
+         .setName(Component.translatable("options.velorium.fsr"))
+         .setTooltip(var0x -> Component.translatable("options.velorium.fsr_tooltip"))
+         .setDefaultValue(false)
+         .setBinding(UpscaleSettings::setFsrEnabled, UpscaleSettings::fsrEnabled)
+         .setStorageHandler(() -> {})
+         .setImpact(OptionImpact.HIGH);
+   }
+
    private static OptionBuilder fsrSharpness(ConfigBuilder builder) {
       return builder.createIntegerOption(FSR_SHARPNESS)
          .setName(Component.translatable("options.velorium.fsr_sharpness"))
@@ -195,6 +207,7 @@ public final class ConfigEntry implements ConfigEntryPoint {
          .setRange(new Range(0, 100, 5))
          .setBinding(UpscaleSettings::setSharpness, UpscaleSettings::sharpness)
          .setValueFormatter(percent -> Component.literal(percent + "%"))
+         .setEnabledProvider(state -> state.readBooleanOption(FSR), new Identifier[]{FSR})
          .setStorageHandler(() -> {})
          .setImpact(OptionImpact.LOW);
    }
