@@ -1,3 +1,6 @@
+## 0.2.6 — 2026-12-06
+Fixed a crash when Polydium is installed: Polydium replays its deferred sky render after Velorium's level pass has closed, and Velorium threw an exception instead of reopening it. Velorium now detects Polydium and resurrects the closed pass for that replay; when Polydium is not installed, behaviour is unchanged. Also corrected the version string in the mod metadata. No other changes from 0.2.5.
+
 # Velorium 0.1.0 — Release Notes
 
 **Mod:** Velorium (renamed from Velorum — see §3) · **Version:** 0.1.0 · **Minecraft:** 26.3 ·

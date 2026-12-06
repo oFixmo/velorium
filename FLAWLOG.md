@@ -2197,3 +2197,83 @@ zip's PORT-262-README.md exists only inside the zips and was
 carried verbatim, as before). Staged: velorium-0.2.5_mc26.3.jar,
 velorium-0.2.5_mc26.2.jar, velorium-0.2.5-source.zip,
 velorium-0.2.5_mc26.2-source.zip.
+
+## 42. POLYDIUM-DEFERRED-SKY (FIXED in 0.2.6): Polydium's deferred sky replay crashes every frame once a pack is live — "The level's pass is used after the level closed it" (2026-12-06)
+
+- Report: Fixmo on shipped 0.2.5, his full 227-mod set (crash
+  2026-12-06_22.21.39-client.txt, "Description: Render Frame"): no
+  shaders work, rendering dies. The 0.2.5 delta (item 41's
+  ConfigEntry IrisBeside gate) is config-time only and CANNOT be
+  involved; 0.2.5 merely fixed the startup crash that had been
+  killing the game before this latent path was ever reached.
+- Exception: IllegalStateException "The level's pass is used after
+  the level closed it" at dev.velorium.render.LevelPass.real
+  (LevelPass.java:91), via LevelPass.setUniform <-
+  RenderSystem.bindDefaultUniforms <- LevelPass.real (re-open
+  branch) <- LevelPass.setPipeline <- Velorium's SkyRenderer hook
+  <- SkyRenderer.renderSkyDisc <- SkyRenderer.render <-
+  org.polyfrost.polydium.client.perf.SkyFarPlane.drawDeferred
+  (SkyFarPlane.java:550) <- Polydium drawSkyAfterTerrain wrap <-
+  Velorium afterOpaqueFeatures wrap <- LevelRenderer.executeSolid.
+  Nothing mesh/vertex in the trace; his "mesh problem" guess is
+  wrong.
+- Mechanism (proven by decompiling 26.3 SkyRenderer and Polydium
+  1.4.33 SkyFarPlane): Polydium DEFERS the whole SkyRenderer.render
+  call out of the sky pass and replays it later inside
+  executeSolid, substituting the host main pass for the sky's own
+  pass (SkyFarPlane.hostPass; deferral gated by canDefer: Overworld
+  skybox, no Iris pack in use, no improved transparency,
+  skyMainPass=true). By replay time Velorium's own stage work has
+  suspended/closed the main LevelPass (every createRenderPass
+  suspends the current LevelPass — CommandEncoderMixin flushHold),
+  and LevelPass.real()'s re-open path hands the already-closed
+  pass to bindDefaultUniforms, whose setUniform hits the hard
+  throw. Needs BOTH Polydium's deferral AND a live/warming pack's
+  stage work — Fixmo confirmed the bug only happens with Polydium.
+- Fix (owner constraint: GATED on Polydium's presence): new
+  dev.velorium.PolydiumBeside — a lazy classpath probe for
+  org/polyfrost/polydium/client/perf/SkyFarPlane.class, the exact
+  pattern of item 41's IrisBeside. In LevelPass.real() the throw
+  now fires only when closed && !PolydiumBeside.installed(); with
+  Polydium present, a closed pass on the re-open path is
+  resurrected on the same attachments (closed=false before
+  re-open) instead of throwing. Polydium ABSENT = byte-for-byte
+  the old behaviour (verified in the compiled classes of both
+  jars: `if (closed && !PolydiumBeside.installed()) throw`).
+  Applied identically to both trees (26.3 src + port262/src).
+- Release shape: Fixmo superseded the silent-replacement plan —
+  this ships as the normal 0.2.6 release; 0.2.5 stays as-is
+  everywhere. modVersion=0.2.6; the long-stale "0.2.0" version
+  strings in fabric.mod.json (both trees) and neoforge.mods.toml
+  were set to 0.2.6 so the mod reports its real version.
+- Rig verification (lavapipe; Iris omitted from the heavy set —
+  Iris 1.12.3's shadow mixin cannot inject into the rig's Sodium
+  beta, a rig-only incompatibility; Iris is a pass-through in the
+  crash stack and Polydium's canDefer reads "no Iris pack" either
+  way; a rig-only joinfix jar suppresses the control-proven,
+  Velorium-independent join NPE of item 41):
+  (a) Polydium PRESENT (OneConfig+FLK+Polydium set) + PTGI_E12 +
+      0.2.6 jar: player joins, E12 chain goes live, frames render
+      for minutes with the deferred sky replaying every frame —
+      zero "used after the level closed it", no new crash report
+      (evidence/0.2.6/verify26-pack.log, arm-a-polydium-present.png).
+      The same fixed code under a 0.2.5-stamped jar had already
+      shown the identical result earlier the same day.
+  (b) Polydium ABSENT (light harness, Sodium+FabricAPI) + PTGI_E12
+      + 0.2.6 jar: chain live, three settled views mean luminance
+      145.7/144.3/144.3 (bright, healthy; the crushed band is
+      ~28-35), sky/terrain visually clean, zero exceptions —
+      behaviour unchanged (evidence/0.2.6/riglog-arm-b-026.txt,
+      arm-b-polydium-absent-view1.png).
+  The buggy jar's own rig repro was attempted twice: without a
+  pack the deferred path never closes the pass (survives, as the
+  mechanism predicts); with E12 the run was killed by a VM service
+  restart mid-chain-compile. The repro therefore rests on Fixmo's
+  own crash trace + the decompiled mechanism, both conclusive.
+- Source zips built LAST from the final trees, mirroring the
+  0.2.5 zips' entry lists plus the new PolydiumBeside.java, and
+  byte-verified against the trees: 502 files (26.3) + 979 files
+  (26.2), zero differences (PORT-262-README.md carried verbatim).
+  Staged: velorium-0.2.6_mc26.3.jar, velorium-0.2.6_mc26.2.jar,
+  velorium-0.2.6-source.zip, velorium-0.2.6_mc26.2-source.zip.
+  Awaiting Fixmo's on-PC confirmation with Polydium, as always.

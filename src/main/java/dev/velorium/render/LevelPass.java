@@ -1,6 +1,7 @@
 package dev.velorium.render;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import dev.velorium.PolydiumBeside;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.GpuQueryPool;
@@ -87,9 +88,15 @@ public final class LevelPass implements RenderPass {
       RenderPass open = this.real;
       if (open != null) {
          return open;
-      } else if (this.closed) {
+      } else if (this.closed && !PolydiumBeside.installed()) {
          throw new IllegalStateException("The level's pass is used after the level closed it");
       } else {
+         // Reaching here with closed set means Polydium is installed and
+         // its deferred sky (SkyFarPlane) is replaying SkyRenderer.render
+         // into this pass after the level closed it. Resurrect the pass
+         // on the same attachments instead of crashing the frame
+         // (FLAWLOG 42). Without Polydium the throw above stands.
+         this.closed = false;
          open = this.opener.get();
          this.real = open;
          RenderSystem.bindDefaultUniforms(open);

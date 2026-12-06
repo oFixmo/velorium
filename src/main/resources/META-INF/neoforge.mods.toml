@@ -5,7 +5,7 @@ issueTrackerURL = "https://github.com/velorum-shaders/velorum/issues"
 
 [[mods]]
 modId = "velorium"
-version = "0.2.0"
+version = "0.2.6"
 displayName = "Velorium"
 displayURL = "https://github.com/velorum-shaders/velorum"
 logoFile = "velorium.png"
