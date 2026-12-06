@@ -322,3 +322,21 @@ changelogs; this addendum is the compressed record.
   engine layer audited; the hunt continues on the test rig).
 - No other changes. No claim is made that SEUS PTGI E12 or Eclipse work on
   real hardware; both remain unconfirmed on a real PC.
+
+## 16. Addendum — 0.2.4 (2026-12-06)
+
+- **FSR on/off toggle, default off.** The upscaling settings gain an explicit
+  `fsr` toggle (shown on the Sodium video-settings page). Off — the new
+  default — bypasses the FSR 1 EASU + RCAS passes entirely (plain bilinear
+  upscale, and the RCAS sharpening slider is greyed out). On restores the
+  exact 0.2.3 upscaling behaviour. The setting applies on the next frame;
+  no restart needed.
+- **End temporal profile unchanged.** The End fold damping stays at the
+  0.2.3 values (new-frame weight 0.05, clamp tighten 0.5). A stronger
+  experimental profile (0.2.4-EXP: weight 0.025, clamp 0.25) was built,
+  rig-checked for ghosting, and tested on a real PC: it gave **0%
+  improvement** and was rejected (FLAWLOG items 39–40). The fold-damping
+  axis is exhausted — the residual iterationT End shimmer does not travel
+  through the fold — and the shimmer remains open.
+- No other changes. No claim is made that SEUS PTGI E12 or Eclipse work on
+  real hardware; both remain unconfirmed on a real PC.

@@ -1951,3 +1951,174 @@ compile clean) with an identical class delta. STAGED as 0.2.3 in
 tree was never reverted — flagged in BLACK-ANIMALS §6.5 for the
 shipping decision. Item 37 CLOSED (pending Fixmo's confirmation on
 his PC, per standing practice).
+
+## 38. OSCILLATION LOCALISED (2026-12-06): the rig-side iterationT End instability (item 35's DN-18, fold OFF) is the pack's stochastic GI/AO noise read by its own auto-exposure, with the exposure smoothing saturated at rig frame rates — no engine delivery defect; no fix staged
+
+Item 35 measured the chain unstable on the rig (median DN 18.0,
+exposure-scale swings p95 98, fold OFF) but never localised which
+quantity oscillates. This pass tapped the world1 chain per presented
+frame with a diagnostic pack (composite8 writes its measurement,
+its mip-average input, the applied exposure, frameTime, and grid
+means of colortex7/colortex1 into the colortex2 strip; final draws
+them as swatches). Four 120-frame runs on shipped 0.2.1 (fold OFF,
+upscaling OFF, End pin scene): rotation + static at renderscale 59,
+static at 100, static at 59 with the pack's MANUAL_EXPOSURE on.
+Full evidence: evidence/0.2.1/OSCILLATION.md, series in
+evidence/0.2.1/osc/.
+
+FINDINGS: (1) The first oscillating quantity is the exposure
+MEASUREMENT (tile/avg): in a static scene the deepest-mip average
+of colortex1 swings ±40% frame-to-frame with lag-1 autocorrelation
+≈ 0.1–0.4 — white noise, not a scene signal. Source: the pack's End
+GI/AO is a 1-frame stochastic estimate (GlobalIllumination.glsl
+samples with BlueNoiseTemproal(), blue noise rotated by
+frameCounter % 64, meant to be TAA-converged over ~64 frames) and
+colortex1 is the pre-TAA buffer the pack measures exposure on.
+(2) The pack's exposure smoothing (EXPOSURE_TIME 1.0) saturates at
+rig frame times (frameTime tap: 1.22–1.41 s), so the stored
+exposure equals the raw noisy measurement to 4 significant digits
+every frame; the final passes apply it (compressive AE_CURVE 0.7),
+turning ±53% measurement swing into ±20% presented pumping
+(static masked luma relstd 20.1%, mean step 29.2 DN, p95 74).
+(3) Bisect: with MANUAL_EXPOSURE (constant gain; measurement still
+running and still swinging ±42%), presented pumping falls to
+relstd 6.7%, mean step 5.8 DN, p95 17.1 — ~90% of the variance is
+exposure-mediated; the residue is the TAA output's own unconverged
+noise at ~0.8 fps (post-TAA grid relstd 28%).
+
+SUSPECT VERDICTS: (a) mip generation — CLEAN by measurement: tile
+is a deterministic function of the deepest-mip average in the same
+frame (ratio median 0.367, p10–p90 0.319–0.386; lag-0 corr
+0.94–1.00); the noise is in LOD 0 itself, the mips reduce it
+faithfully. (b) world1 persistence — CLEAN: colortex2's strip is
+written only by deferred2/composite8 and read back exactly
+(stored == blend(measurement) every frame of every run); no
+per-frame clear/reseed. (c) blend/time-expression evaluation —
+FAITHFUL: frameTime delivered is the true frame duration; the
+saturation is the pack's own formula below ~1 s frames on any
+loader. (FrameState's millisecond quantisation of frameTime
+noted, immaterial at both rig and 60 fps scales.) Render scale /
+screenSize also exonerated: the 100% run reproduces the
+instability (luma relstd 17.1%, p95 step 75.7).
+
+CONCLUSION: no delivery difference proven → no engine fix, no
+0.2.4 from this pass. The rig instability is a frame-rate artefact
+of the pack's design on faithful delivery. It does NOT explain
+Fixmo's 60 fps PC shimmer (at 60 fps this mechanism is damped
+~100×: blend factor 0.017–0.05/frame, TAA converges the noise
+rotation in ~1 s); his defect remains the pack's TAA behaviour at
+real frame rates per items 35/36. Engine-side candidate space for
+the End shimmer is now closed at the measurement layer too.
+HARNESS NOTE: the dir018 tick base for End runs must keep the
+overworld return-tp line removed (tick.orig still has it; restoring
+it reintroduces a per-tick cross-dimension fight and the End never
+finishes loading — worker-thread restarts in the thousands vs 4);
+the pin scene's live Ender Dragon adds slow scene variation on
+top of the estimator noise (dark-fraction corr 0.43–0.49).
+
+## 39. EXP2 (2026-12-06): 0.2.3's End damping measured on Fixmo's own footage (shimmer halved, residue = pure speckle); 0.2.4-EXP doubles the End damping again — rig-clean, awaiting real-GPU judgement
+
+Fixmo's verdict on 0.2.3 (which carries the 0.2.2-EXP End profile,
+item 36): "less flickery but not completely gone", with a new video
+(2026-12-06 16:27, his PC, 1440p60, 5.07 s, iterationT End flight).
+Measured with motion-tracked flat end-stone patches (fixed regions
+are drift-dominated on this clip): mean frame-to-frame |Δ| 2.73–3.02
+DN, p95 8–9 — vs 0.2.0's 5.9–6.5 / 21–25 (item 33/INVESTIGATION)
+and E12's 1.5 / 4.8 floor. Mean down ~50–55%, p95 down ~60–65%;
+~70% of the excess over the E12 floor removed. Residue character:
+speckle-only |Δ| equals total |Δ| (3.03 vs 3.02) — local per-pixel
+boiling; patch-mean (pumping) |Δ| only 0.11–0.17 DN; no frame
+alternation (signed-delta lag-1 autocorr ≈ 0); no clean period.
+Full analysis: evidence/0.2.1/EXP2.md.
+
+RESPONSE: 0.2.4-EXP (experimental, not a release) strengthens the
+same axis one notch: END_NEW_WEIGHT 0.05 → 0.025,
+END_CLAMP_TIGHTEN 0.5 → 0.25 (TemporalAccumulation, End profile
+only; dimension-entry reset kept). Class delta vs shipped 0.2.3 is
+exactly TemporalAccumulation.class + build identity in both jars
+(identities 0.2.4exp+7919756a35162246 / 0.2.4exp+5ff6d867aa5aa465);
+build tree reverted to 0.2.3 sources after assembly.
+
+RIG VERIFICATION (26.3): scripted End yaw steps with the fold on
+(runexp2ghost.sh) — post-step residual decay, normalised by the
+first post-step shot, is indistinguishable from 0.2.3 (per-shot
+decay factor 0.746 vs 0.745; the clamp-drag boost, untouched,
+dominates convergence after a scene change), so no clearly worse
+smearing and no back-off; one step sequence per run was
+dragon-contaminated and excluded (documented in EXP2.md). E12
+Overworld: terrain luminance 92.8 / 94.2, no checkerboard.
+iterationT clouds: paired runs match (fractions and cloud colour
+equal on the settled views; view3 delta explained by a
+mid-teleport capture + drift). 0 compile failures anywhere.
+As with item 36, the 60 fps real-GPU verdict is Fixmo's to give;
+this item stays OPEN until he reports on 0.2.4-EXP.
+
+## 40. 0.2.4 (2026-12-06): FSR on/off toggle added (default OFF); 0.2.4-EXP End damping REJECTED on real GPU — release keeps the 0.2.3 End profile
+
+Fixmo's verdict on 0.2.4-EXP (item 39): "still same issue, 0%
+improvements" over 0.2.3 in the iterationT End. The doubled End
+damping (END_NEW_WEIGHT 0.025 / END_CLAMP_TIGHTEN 0.25) is therefore
+REJECTED and does not ship: the 0.2.4 release tree was confirmed at
+the shipped 0.2.3 values before any edit (0.05 / 0.5, verified again
+in both staged jars by javap: END_NEW_WEIGHT = 0.05f,
+END_CLAMP_TIGHTEN = 0.5f). The End speckle item stays open exactly
+where item 39 left it; the fold-damping axis has now been tested at
+two strengths on real hardware and the second notch bought nothing.
+
+The release itself carries one change, at Fixmo's request: an FSR
+on/off toggle in the settings.
+
+- Settings: new boolean option "FSR" (Sodium config page, with the
+  other render/upscaling options, between Custom Scale and FSR
+  Sharpening), persisted as the `fsr` key in velorium/upscaling.txt
+  alongside mode/custom/sharpness. DEFAULT OFF — a config file with
+  no fsr key (fresh install or pre-0.2.4) reads as off. The FSR
+  Sharpening slider is greyed out while the toggle is off
+  (enabled-provider on the fsr option).
+- Behaviour: while OFF, RenderScale.endWorld never runs EASU or
+  RCAS — the scaled world is blitted to full size with the existing
+  bilinear blit pass, folded there if the temporal fold is wanted,
+  and blitted to the window; the sharpness setting is inert. While
+  ON, the path is exactly 0.2.3's. The toggle is read every frame,
+  so flipping it applies at the next frame with no restart or pack
+  reload, like the neighbouring options. The render scale itself is
+  unchanged by the toggle: modes/presets still draw the world
+  smaller, only the FSR finish is switched. A once-per-change log
+  line ("Upscale path: FSR 1 (EASU + RCAS)" / "Upscale path: plain
+  bilinear, FSR off") records which path a scaled world took.
+- Class delta vs shipped 0.2.3, both versions: RenderScale,
+  UpscaleSettings, ConfigEntry (+ their synthetic inners) — nothing
+  else. Identities: 26.3 0.2.4+c3ec4425c0af7378 (782 classes),
+  26.2 0.2.4+54af0ac0b2af4efd.
+
+Rig verification (work022 harness, 0.2.4_mc26.3.jar):
+- Config, unit level against the built classes: fresh directory →
+  fsrEnabled()=false; setFsrEnabled(true) writes
+  velorium/upscaling.txt containing fsr=on (with the other keys);
+  a fresh JVM reads it back true; a pre-0.2.4 file without the key
+  reads false.
+- Config, in game: E12 at mode=quality (67%) seeded WITHOUT an fsr
+  key logged "Upscale path: plain bilinear, FSR off"; the same seed
+  plus fsr=on logged "Upscale path: FSR 1 (EASU + RCAS)". Same-scene
+  frames differ between the arms by mean |Δ| 2.5–4.1 DN (p95 up to
+  21 — the EASU/RCAS edge signature) at matched overall luminance
+  (113–114 both arms): the toggle switches the render path, nothing
+  else.
+- E12 sanity in both arms: terrain-region luminance 112–114 (the
+  crushed band is ~28–35; the 0.2.3 run in this scene read 101–117),
+  no checkerboard.
+- iterationT clouds unchanged: cloud share of the sky band 11.8%
+  vs 11.9% on 0.2.3, cloud-bright colour (203,200,198) vs
+  (208,203,201).
+- Derivative animals still lit (the 0.2.3 FallbackFrame fix
+  intact): pen-scene cow-body interiors (62,62,46) / (64,61,50),
+  3.5–7.4% of pixels <25 — the danim022f family; the black control
+  read (13,17,16) at 95.3%.
+
+Source zips were built LAST, from the final tree, mirroring the
+0.2.3 (fixed) zips' entry lists, and byte-verified against the tree:
+501 files (26.3) + 976 files (26.2), zero differences (the 26.2
+zip's PORT-262-README.md exists only inside the zips and was
+carried verbatim, as before). Staged: velorium-0.2.4_mc26.3.jar,
+velorium-0.2.4_mc26.2.jar, velorium-0.2.4-source.zip,
+velorium-0.2.4_mc26.2-source.zip.

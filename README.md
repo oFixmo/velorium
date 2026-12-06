@@ -44,10 +44,18 @@ the game's Vulkan pipeline via Sodium. One jar works on both Fabric and NeoForge
 - Fabric Loader ≥ 0.19.3 **or** NeoForge 26.3.x
 - On Fabric: Fabric API (key-mapping and lifecycle modules)
 
-## Status — 0.2.3 (2026-12-06)
+## Status — 0.2.4 (2026-12-06)
 
 Velorium is in active development. Current state, stated plainly:
 
+- **0.2.4:** FSR upscaling now has an explicit on/off toggle in the settings
+  (config key `fsr`), and it is **off by default**. Off means the FSR 1
+  EASU + RCAS passes are bypassed (plain bilinear upscale; the sharpening
+  slider is greyed out); on restores the exact 0.2.3 upscaling behaviour.
+  The change applies on the next frame. The End temporal-fold profile stays
+  at the 0.2.3 values — a stronger experimental damping (0.2.4-EXP) was
+  tested on a real PC and gave 0% improvement, so it was rejected; the
+  iterationT End shimmer remains open (see Still open).
 - **0.2.3 (maintenance):** entities no longer render as pure-black silhouettes
   under Derivative (FLAWLOG item 37). Derivative's own entity shader fails to
   compile under the pack's default settings (a pack bug); the content the game
