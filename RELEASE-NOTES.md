@@ -289,3 +289,36 @@ changelogs; this addendum is the compressed record.
 - **0.2.1 (maintenance):** pass-close barrier for substituted passes now
   includes the shader storage-buffer access classes (FLAWLOG item 35).
 - Both Minecraft 26.3 and 26.2 builds ship for every version from 0.1.8 on.
+
+## 15. Addendum — 0.2.3 (2026-12-06, maintenance)
+
+- **Derivative black entities fixed (FLAWLOG item 37).** Under Derivative's
+  default settings, animals and other entities rendered as pure-black
+  silhouettes. Root cause, corrected during the fix: Derivative's entity
+  shader fails to compile under the pack's own defaults (a pack bug — it
+  calls helpers its entity vertex shader never includes). The game's
+  fallback drawing did reach the chain — the scene seed target is
+  Derivative's albedo target — but without its lighting companions (the
+  lightmap targets stay cleared at seeded pixels), so the deferred pass
+  shaded the entities with a lightmap of zero: black. The fix is a new
+  `FallbackFrame` path in the pack chain: when any geometry program of a
+  chain is refused, the game's drawn colour is snapshotted at seed time and
+  composited over the finished frame, so refused content keeps the game's
+  own exact lighting. Chains whose programs compile never capture or
+  composite — bit-identical output. Rig-verified in a pinned pen scene with
+  Derivative on default settings (MULTICOLORED_BLOCKLIGHT on): cow-body
+  interiors average ~(65, 60, 53) / (70, 67, 58) with ~3% of pixels near
+  black, against (13, 17, 16) and 95.3% near-black for the shipped 0.2.1
+  control in the same scene. SEUS PTGI E12, iterationT and Complementary
+  re-verified unaffected (the fallback path never activates for them).
+  The earlier workaround (turning MULTICOLORED_BLOCKLIGHT off in
+  Derivative's settings) is no longer needed.
+- **Also in 0.2.3:** the two temporal changes from the experimental 0.2.2
+  build are now in the release line — the temporal-fold history resets when
+  changing dimension, and the fold damps more strongly in the End when
+  enabled (any preset except Potato). Stated plainly: these do **not** fix
+  the iterationT End shimmer, which was still present on a real PC with the
+  experimental build and remains open (FLAWLOG items 34–36 cleared every
+  engine layer audited; the hunt continues on the test rig).
+- No other changes. No claim is made that SEUS PTGI E12 or Eclipse work on
+  real hardware; both remain unconfirmed on a real PC.

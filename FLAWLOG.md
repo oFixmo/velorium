@@ -1686,3 +1686,268 @@ flicker note above should be re-tested against 0.1.9 on his PC —
 if it shared this cause (a supplied-texture override in HRR's
 chain), it is fixed by the same change; the rig could never
 reproduce it.
+
+## 33. 0.2.1 ROUND (2026-12-05): iterationT cloud regression NOT REAL; E12-END-DAYLIGHT is pack behaviour on faithful delivery (not an engine defect); Derivative night signature still rig-unreproduced with the fold variable eliminated
+
+Three items from Fixmo's 2026-12-05 reports were executed on the rig
+(evidence: evidence/0.2.1/RESULTS.md). No engine code changed; no
+0.2.1 artefacts staged.
+
+(a) ITERATIONT-CLOUD-RETIREMENT (suspected, refuted): the fear was
+that item 32's SamplerPlan.standing() retirement breaks iterationT
+3.2.0's sampler3D cloud-noise feeds (texture.deferred.colortex4/6 →
+VolumeAtlas). A/B (0.1.8 vs 0.2.0, same scene, 200 s settle): clouds
+identical (sky-band cloud fraction 0.234–0.241 vs 0.238–0.242; cloud
+mean colour identical; 0 compile exceptions both). Mechanism:
+VolumeFlattening rewrites the sampler3D declarations to
+ofPackTexture_-prefixed sampler2D at translation time, and
+SamplerPlan.classify() returns PACK_TEXTURE for that prefix — the
+retirement of the bare names is never consulted for the forged
+bindings. The conditional SamplerPlan exemption fix was therefore
+NOT implemented.
+
+(b) E12-END-DAYLIGHT (not an engine defect): E12 renders an Overworld
+day sky, clouds, directional sunlight and an ocean-toned void horizon
+in the End (reproduced on the rig; iterationT renders the End
+correctly on the same build). Localised three ways: the game's own
+26.3 data gives the End NO sun angle (the day timeline does not apply
+there; SUN_ANGLE default is 0.0°, sky_color #000000, fog #181318,
+sky_light_factor 0.0); the decompiled Iris CelestialUniforms reads
+the same attributeProbe with the same +90° convention and the same
+celestial construction, and uses its End end-flash shadow light only
+for packs that support end flash (E12 does not); a diagnostic E12
+copy (final.fsh → uniform bands) measured the delivered values in
+the End: sunAngle 0.251, skyColor (0,0,0), fogColor ≈ #181318,
+shadowLightPosition == sunPosition. Delivery is faithful; E12's
+atmosphere is a pure function of sunAngle/sun position and its math
+reads the End's defined values as noon. It has no world1 folder and
+no End branch. Any "fix" would mean falsifying uniforms per-pack —
+rejected. If Fixmo wants E12's End dark, that is a pack-side property
+of SEUS PTGI E12 on every loader, not a Velorium bug.
+
+(c) DERIVATIVE-NIGHT-FOLD (attempt, negative): the Dec-4 night
+signature (dark-region RGB row striping, rainbow sky, white flecks)
+was attempted once with the only new variable since, the 0.2.0
+temporal fold: Potato seed (fold verified OFF in log) vs Balanced
+seed (fold verified ON). Neither arm shows striping (dark-region
+row-alternation ≤0.08 DN both) or flecks; the landed framing had no
+sky pixels, so the rainbow-sky component was not judgeable. The
+signature stays in the item-31 class (reported on his PC, never
+reproduced on the rig); the fold is eliminated as its variable.
+
+## 34. TEMPORAL-DELIVERY-AUDIT (2026-12-05): previous-frame/history delivery for dimension chains PROVEN CORRECT against the Iris contract — the iterationT End shimmer is not a delivery defect; no fix shipped
+
+Deep static audit of the temporal delivery contract (evidence:
+evidence/0.2.1/AUDIT.md), targeting item 33's open suspect —
+iterationT's world1/composite7 TAA self-feedback on colortex7.
+Findings: (a) TargetSchedule's static flip walk reproduces Iris's
+BufferFlipper semantics exactly (opposite-side writes, default flip
+unless flip.<pass>.<buffer>=false, explicit-true flips, including
+the double-flip quirk for a written buffer declared =true);
+copyBack at frame end covers flippedAtEnd ∩ persistent, the same
+set Iris builds swap passes for. Hand trace of colortex7 in world1
+(deferred1 writes ALT → composite5's explicit flip → composite7
+reads MAIN / writes ALT → swap copy) matches the rig-built plan
+verbatim (log: "world1/deferred1 writes colortex7 alt",
+"world1/composite7 writes colortex7 alt", persistent [2, 7]).
+(b) CameraShift is a line-for-line port of Iris's
+CameraPositionTracker; advance() runs once per frame before any
+pass; first frame in a dimension seeds previous := current.
+(c) frameCounter: identical +1/frame, identical 720720 wrap;
+iterationT's taaJitter is a pack custom uniform over
+frameCounter % 16, fed by that counter. (d) No dimension-specific
+branch exists in temporal/history/uniform delivery; two benign
+divergences from Iris act only on the dimension-entry frame
+(history restarts clean on re-entry instead of blending one frame
+against the previous visit's targets; frameCounter restarts per
+entry instead of per first pipeline creation). The shimmer remains
+item-31 class: pack-TAA-design-on-end-stone or real-driver-only.
+No engine change, no 0.2.1 artefacts.
+
+## 35. PASS-2 AUDIT + SYNC HARDENING (2026-12-05): the layers item 34 did not cover — formats, synchronisation, the temporal fold, sampling — audited for the iterationT End shimmer; three proven clean, the fold exonerated by A/B, one real barrier defect found and fixed in 0.2.1
+
+Second pass (evidence: evidence/0.2.1/PASS2.md), commissioned after
+item 34's no-defect verdict was rejected. (1) FORMATS CLEAN:
+iterationT declares formats only via per-dimension composite.fsh
+`colortexNFormat` lines; world1 colortex7 is declared RGBA16 and
+allocated RGBA16_UNORM in both slots — Iris's own table maps RGBA16
+to GL_RGBA16 (unsigned-normalised), so no float downgrade exists on
+either engine; the fold's history surfaces are RGBA16_FLOAT as
+designed. (2) SYNCHRONISATION: the end-of-frame copyBack of
+persistent targets is safe (GENERAL layouts throughout the 26.3
+backend; the copy is not redirected and trails Mojang's full
+barrier). One provable gap elsewhere: the substituted
+pass-close barrier in VulkanCommandEncoderMixin named no
+shader-buffer access, although render passes bind storage buffers
+and PackCompute's own barriers carry those bits. FIXED in 0.2.1:
+srcAccessMask 17179870464 → 17179870528 (+SHADER_WRITE),
+dstAccessMask 30064779136 → 30064779232 (+SHADER_READ |
+SHADER_WRITE) — strictly strengthening, still far narrower than
+the full barrier it replaces. Explicitly NOT claimed as the
+iterationT fix: the pack declares no SSBO or storage image
+anywhere, so this cannot be in its causal path; it hardens packs
+that do use storage buffers across passes. (3) TEMPORAL FOLD
+EXONERATED by rig A/B (iterationT End, 59% scale, mode OFF, only
+the temporal-fold file differing; 200 s settle, rotating pin,
+INVESTIGATION mask method): fold OFF median frame-to-frame DN
+18.0 (recurring exposure-scale swings, p95 up to 98) vs fold ON
+2.5 (no swings) — the fold's 0.9-history blend damps the base
+chain's instability instead of causing it. The instability lives
+in the pack chain at rig frame rates with the fold entirely out
+of the path. Noted, not changed: fold history is not reset on
+dimension entry (one-off transition blend only). (4) SAMPLING
+CLEAN for the End: colortex7 binds LINEAR / clamp-to-edge /
+no-mips, matching Iris's RenderTarget contract exactly. One
+cross-chain divergence recorded for a future pass: Velorium binds
+NEAREST for 32-float formats where Iris binds LINEAR — bites only
+iterationT's Nether (world-1) colortex7 (RGBA32F); not changed
+here because 32-float filterability is device-dependent and needs
+the capability gate, and it cannot affect the End chain.
+0.2.1 staged for both MC versions (barrier fix instruction-
+identical in both compiled classes, modulo the port's package
+mapping; source files differ only by the same mapping). Rig
+sanity on the 26.3 jar: E12 Overworld terrain luminance
+100.3/95.9 (healthy band, checkerboard absent, 0 compile
+failures); iterationT Overworld clouds unchanged (fraction 0.731
+vs 0.732 on 0.2.0, cloud mean within 0.15 DN); iterationT End
+static scene unchanged (view luma 86.6 vs 83.9, 0 failures).
+Rig-hygiene note: two earlier sanity attempts were invalidated by
+rig state, not product — a leaked per-tick End pin in dir018's
+tick.mcfunction (restored from tick.mcfunction.bak021) and an
+Xvfb:98 death on a service restart. The iterationT End shimmer
+itself remains item-31 class: with routing (34) and now formats,
+sync, fold and sampling all cleared, the engine-side candidate
+space is exhausted; what remains is the pack's own TAA design at
+real-GPU frame rates, which lavapipe can magnify but not
+reproduce at 60 fps.
+
+## 36. PASS-3 (2026-12-05): presentation timing + taaJitter evaluation audited CLEAN; experimental End fold mitigation built as 0.2.2-EXP (not a release)
+
+Third pass on the iterationT End shimmer (Fixmo confirmed it
+persists on 0.2.1, as expected — item 35 states 0.2.1 was never
+the End fix). Full evidence: evidence/0.2.1/PASS3.md.
+(A) PRESENTATION + JITTER — CLEAN, no provable defect. The pack's
+taaJitter custom-uniform chain was run through the shipped 0.2.1
+classes' own evaluator in a harness: taaJitterIndex cycles 0–15
+exactly and taaJitter reproduces the pack's 16-entry offset table
+to all five printed decimals in both components across two full
+cycles; the FrameState wrap at 720720 is phase-continuous
+(720720 ≡ 0 mod 16). Operator parity with Iris is
+bytecode-identical where it matters: remainder is irem/frem in
+both engines, the multi-condition if carries the same
+fallback-inside-the-loop quirk in both (unobservable for pure
+arguments), and neither engine has an integer divide. Advance
+ordering is same-frame (counter increments before customs update,
+before any pass draws). Presentation: the 26.3 client's
+renderFrame acquires once, renders once, presents exactly once
+iff acquired; Velorium contains no present-mode/vsync/swapchain
+code at all. Every decoupling path (pack unwanted, surface
+invalid on resize, reload, dimension change, mid-render stop)
+coincides with a history invalidation or chain rebuild — entry
+frames only. Driver-level drops under a non-FIFO present mode
+are outside engine control, identical for every loader, and
+cannot corrupt this TAA, whose reprojection is indexed by
+rendered frames on both sides. With items 34 (routing), 35
+(formats/sync/fold/sampling) and now presentation + evaluation,
+the engine-side candidate space is closed at every layer.
+(B) MITIGATION — 0.2.2-EXP, staged separately, NOT a release
+(velorium-0.2.2exp_mc26.3.jar identity 0.2.2exp+a9e4bb72649fda20;
+velorium-0.2.2exp_mc26.2.jar identity 0.2.2exp+4d4c28852f5b8d3c;
+MITIGATION.md alongside; gradle.properties restored to 0.2.1).
+Two changes, both in the temporal fold, both trees, verified
+instruction-identical in the compiled classes modulo the port's
+package mapping: (1) fold history now resets on dimension entry
+(fold() takes the dimension id; a change restarts the fold
+unprimed) — the real if minor defect items 34/35 noted, fixed
+unconditionally; (2) an End-only stronger damping profile,
+active only with the fold enabled in minecraft:the_end:
+new-frame weight 0.10 → 0.05 and the variance-clamp box pulled
+halfway towards the current pixel (of_ClampTighten 0.5; block
+stays 32 bytes). Rationale is item 35's measurement: the fold
+damps this instability ~7x at rig rates. Rig verification on
+the EXP 26.3 jar: E12 Overworld clean (terrain luminance
+96.5/99.0/95.3, checkerboard absent, 0 compile failures);
+iterationT Overworld clouds unchanged (fraction
+0.731/0.731/0.732 = controls, 0 failures). The two End runs
+(static ±3 DN; fold-on engagement) were NOT completed: three
+attempts were destroyed by VM memory exhaustion while a
+parallel investigation's clients ran back-to-back on the same
+host (one heap OOM in the integrated server, two kernel
+kills) — recorded as outstanding in PASS3.md, to be run when
+the rig is free. Bound on the gap: the fold-off End
+configuration executes no changed code (the fold is never
+called with upscaling off), and the End profile + reset are
+verified in the compiled classes. The build's 60 fps effect
+remains unverifiable on lavapipe by construction; it goes to
+Fixmo explicitly as an experiment, and the release line stays
+at 0.2.1 unless he confirms the End is calm under it.
+
+## 37. DERIV-BLACK-ENTITIES (FIXED in 0.2.3 — verified on rig, staged; resolution at the end of this item): animals render pure black under Derivative 25.1.0
+
+Fixmo 2026-12-05: "in derivatives shaders, animals look black full
+darkness". Full write-up: evidence/0.2.1/BLACK-ANIMALS.md.
+
+REPRODUCED on the rig (shipped 0.2.1, Derivative 25.1.0, daylight, herd
+area of the test world): an animal at close range renders as a
+pure-black silhouette — measured avg RGB (2,3,1), 98% of pixels < 12 —
+while terrain, water and the player's hand render normally in the same
+frame (evidence/0.2.1/black-animals-deriv-full.png + crop). His two
+2026-12-05 videos contain no Derivative segment and no black animal
+(video B's pig/sheep are normally coloured), so the report rests on his
+word + this reproduction.
+
+LOCALISATION: the carrier is item 23's pack bug meeting the engine's
+fallback split. Derivative's gbuffers_entities vertex cannot compile
+under the pack's own defaults on ANY loader (voxelMapHelper calls
+maxOf/rcp/saturate from Common.inc, never included — 33 warmup refusals
+in this round's logs too). Iris absorbs that bug by synthesising a
+vanilla-equivalent program INTO the chain's GBuffers, so the entity's
+albedo lands in the pack's albedo target. Velorium instead hands the
+refused draw back to the game's renderer and carries it in via the
+scene seed (built for entities=off). Derivative's albedo lives in
+colortex6 (DRAWBUFFERS:673) and its deferred programs never read the
+seed's colortex0, so with the entity program refused, nothing writes
+the animal into colortex6/7/3 while its depth reaches the chain — the
+deferred pass shades cleared-black albedo: a black silhouette. Black
+therefore enters at the GBuffer stage, not in lighting/tonemap.
+
+FIX (designed, NOT shipped — unverified): (A) bounded — composite the
+seeded game-drawn colour into the pack's declared albedo target at
+covered pixels when a geometry program is refused; (B) complete —
+Iris-style synthesised fallback programs (a new subsystem). Either
+needs rig verification (DiagAlb colortex6 tap at an animal stage,
+vanilla + Complementary controls, E12 luminance sanity, matrix spot
+checks) before staging; the 0.2.2 number is PASS3's EXP build, so a
+verified fix would stage as 0.2.3. Pack-side workaround for the record:
+Derivative's bug vanishes with MULTICOLORED_BLOCKLIGHT off, which lets
+its real entity program compile.
+
+RIG BLOCKER: from ~18:55 IST every client (incl. a known-good config)
+was killed ~1-2 min after launch during login — the same VM-memory
+hostility item 36 records from the PASS3 side. The DiagAlb/control
+confirmations are queued first for when the rig is free.
+
+RESOLUTION (2026-12-06): the §3 localisation above is corrected in one
+respect (BLACK-ANIMALS §6.1): for Derivative the seed target IS the
+pack's albedo target (colortex6, DRAWBUFFERS:673) — the animal's
+game-drawn colour reaches the chain; what it lacks is its lighting
+companions (the seed's extras leave colortex7/colortex3 cleared at
+seeded pixels, lightmap (0,0)), so deferred shades it to black. FIX
+SHIPPED as option A's end-of-frame variant: new FallbackFrame class —
+when any geometry program of a chain is refused, the game's drawn
+colour is snapshotted at seed time through the seed's own gate and
+composited over the finished picture; chains whose programs compile
+are bit-identical. VERIFIED on the rig in a pinned pen scene
+(Derivative, default settings): fixed build — cow-body interiors avg
+(65,60,53)/(70,67,58), ~3% of pixels <25; shipped-0.2.1 paired
+control, same scene — avg (13,17,16), 95.3% <25 (black silhouettes).
+Matrix clean: E12 (terrain luminance 101–117, no checkerboard),
+iterationT (clouds unchanged), Complementary — FallbackFrame inactive
+for all three. Ported to port262 (mechanical-mapping proof +
+compile clean) with an identical class delta. STAGED as 0.2.3 in
+~/workspace/velorum-release/ (26.3 jar identity 0.2.3+f38e69541c3275b9;
+26.2 0.2.3+d0d20c2e6757a46f; source zips for both). NOTE: the staged
+0.2.3 also carries item 36's 0.2.2-EXP fold changes, because the build
+tree was never reverted — flagged in BLACK-ANIMALS §6.5 for the
+shipping decision. Item 37 CLOSED (pending Fixmo's confirmation on
+his PC, per standing practice).

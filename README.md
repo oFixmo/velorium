@@ -44,10 +44,24 @@ the game's Vulkan pipeline via Sodium. One jar works on both Fabric and NeoForge
 - Fabric Loader ≥ 0.19.3 **or** NeoForge 26.3.x
 - On Fabric: Fabric API (key-mapping and lifecycle modules)
 
-## Status — 0.2.1 (2026-12-05)
+## Status — 0.2.3 (2026-12-06)
 
 Velorium is in active development. Current state, stated plainly:
 
+- **0.2.3 (maintenance):** entities no longer render as pure-black silhouettes
+  under Derivative (FLAWLOG item 37). Derivative's own entity shader fails to
+  compile under the pack's default settings (a pack bug); the content the game
+  draws as a fallback reached the chain's colour buffer without its lighting
+  companions, so the deferred pass shaded it black. The new `FallbackFrame`
+  path snapshots the game's drawn colour when any geometry program of a chain
+  is refused and composites it over the finished frame, so refused content
+  keeps the game's own lighting. Chains whose programs compile are
+  bit-identical — the path never activates for them. Rig-verified with
+  Derivative on its default settings; E12, iterationT and Complementary
+  unaffected. This build also carries the two temporal changes from the
+  experimental 0.2.2 build: the temporal-fold history resets on dimension
+  change, and the fold damps more strongly in the End when enabled. That
+  damping does **not** fix the iterationT End shimmer (see Still open).
 - **0.2.1 (maintenance):** a Vulkan synchronisation gap fixed — the pass-close
   barrier for substituted passes now includes the shader storage-buffer access
   classes, matching the engine's compute-pass barriers. Hardens rendering for
@@ -84,7 +98,11 @@ The Gradle scaffold is in the repo root (`build.gradle` documents the exact
 steps in its header): fetch the Minecraft 26.3 client + libraries, run the
 NeoForge installer once for the patched client jar, then `gradle build`.
 Three source sets (common / fabric / neoforge) are required because NeoForge's
-patch changes client APIs the common code implements in vanilla form.
+patch changes client APIs the common code implements in vanilla form. The
+Minecraft 26.2 (Fabric) port lives in `src/mc262/` — the delta tree that is
+mapped over the 26.3 sources by `src/mc262/map.py`. Four PNG assets are not
+in this snapshot (the push tool accepts text only); they are in the release
+jars and source zips.
 
 ## Documentation
 

@@ -33,6 +33,11 @@ abstract class FamilyProgram implements DumpedProgram {
    }
 
    @Override
+   public boolean servable() {
+      return this.body.servable();
+   }
+
+   @Override
    public void forgetCompiled() {
       this.body.forgetCompiled();
    }

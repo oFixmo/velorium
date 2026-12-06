@@ -14,6 +14,10 @@ interface DumpedProgram {
 
    boolean compiled();
 
+   default boolean servable() {
+      return true;
+   }
+
    void forgetCompiled();
 
    default boolean warmAhead(AheadCompiler compiler) {
