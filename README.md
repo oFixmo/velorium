@@ -7,6 +7,10 @@ that renderer: it loads shaderpacks written in the OptiFine/Iris format — the 
 the community already has — translates their GLSL to SPIR-V, and runs them through
 the game's Vulkan pipeline via Sodium. One jar works on both Fabric and NeoForge.
 
+Supports Minecraft 26.3 and 26.2.
+
+
+
 - **Author:** fixmo
 - **License:** LGPL-3.0-only (see `LICENSE`; third-party attributions in `NOTICE`)
 - **Minecraft:** 26.3 (client only)
