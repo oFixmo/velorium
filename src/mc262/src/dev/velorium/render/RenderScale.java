@@ -121,6 +121,8 @@ public final class RenderScale {
    private static GpuBuffer quad;
    private static final TemporalAccumulation TEMPORAL = new TemporalAccumulation();
    private static boolean outlineScaled;
+   /** The upscale path the last scaled frame took, so the log notes it once per change. */
+   private static Boolean upscalePathFsr;
    private static volatile boolean refusedAtSize;
    private static int refusedWidth;
    private static int refusedHeight;
@@ -214,7 +216,9 @@ public final class RenderScale {
          restore(main);
          GpuDevice device = RenderSystem.getDevice();
          GpuTextureView world = ((RenderTargetAccessor)scaled).velorium$colorTextureView();
-         RenderPipeline easu = EASU.get(device);
+         boolean fsr = UpscaleSettings.fsrEnabled();
+         announceUpscalePath(fsr);
+         RenderPipeline easu = fsr ? EASU.get(device) : null;
          RenderPipeline rcas = easu == null || sharpenBroken ? null : RCAS.get(device);
          if (easu != null && rcas != null && upscaled != null) {
             draw(encoder, device, easu, world, upscaled.view(), FilterMode.LINEAR, "Velorium upscale");
@@ -226,6 +230,24 @@ public final class RenderScale {
                if (fallback != null) {
                   draw(encoder, device, fallback, sharpened, fullColorView(main), FilterMode.LINEAR, "Velorium upscale");
                }
+            }
+         } else if (!fsr && upscaled != null) {
+            // FSR is off: the plain path. The scaled world is blitted up to
+            // full size, folded there if the fold is wanted, and blitted to
+            // the window — EASU and RCAS never run, so the sharpening
+            // setting has nothing to sharpen.
+            RenderPipeline blit = BILINEAR.get(device);
+            if (blit != null) {
+               draw(encoder, device, blit, world, upscaled.view(), FilterMode.LINEAR, "Velorium upscale");
+               GpuTextureView folded = sharpenFrom(encoder, device, main);
+               draw(encoder, device, blit, folded, fullColorView(main), FilterMode.LINEAR, "Velorium upscale");
+            } else {
+               Velorium.logger()
+                  .error(
+                     "The {}% render scale is abandoned for this session: no upscale pipeline compiles, so a world rendered small could never reach the window again",
+                     percent
+                  );
+               release();
             }
          } else {
             RenderPipeline fallback = BILINEAR.get(device);
@@ -305,6 +327,14 @@ public final class RenderScale {
 
    private static GpuTextureView fullColorView(RenderTarget main) {
       return ((RenderTargetAccessor)main).velorium$colorTextureView();
+   }
+
+   /** Notes in the log which upscale path a scaled world is taking, once per change. */
+   private static void announceUpscalePath(boolean fsr) {
+      if (upscalePathFsr == null || upscalePathFsr != fsr) {
+         upscalePathFsr = fsr;
+         Velorium.logger().info(fsr ? "Upscale path: FSR 1 (EASU + RCAS)" : "Upscale path: plain bilinear, FSR off");
+      }
    }
 
    private static boolean ensure(int width, int height, int outWidth, int outHeight) {

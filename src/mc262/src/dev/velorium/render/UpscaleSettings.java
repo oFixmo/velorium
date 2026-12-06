@@ -19,6 +19,11 @@ import net.minecraft.client.Minecraft;
  * keeps its own stored answer. Any mode other than OFF also switches the temporal fold
  * on: a preset without accumulation is just the spatial FSR 1.0 path, which crawls in
  * motion, and the whole point of the presets is that they do not.
+ *
+ * Whether the reduced-size world is finished with FSR 1 at all is its own switch
+ * (the fsr key, off unless the player turns it on): with it off, the render scale
+ * still draws the world smaller, but the picture is scaled up plainly and neither
+ * EASU nor RCAS runs, so the sharpening below has nothing to sharpen.
  */
 public final class UpscaleSettings {
    private static final String FILE = "upscaling.txt";
@@ -33,6 +38,8 @@ public final class UpscaleSettings {
    private static UpscaleMode mode;
    private static int customPercent = CUSTOM_DEFAULT;
    private static int sharpness = SHARPNESS_DEFAULT;
+   /** FSR 1 finishes a reduced-size world only when the player turns it on. */
+   private static boolean fsrEnabled;
 
    private UpscaleSettings() {
    }
@@ -71,6 +78,20 @@ public final class UpscaleSettings {
       read();
       sharpness = Math.max(SHARPNESS_SMALLEST, Math.min(SHARPNESS_LARGEST, asked));
       write();
+   }
+
+   /** Whether FSR 1 (EASU + RCAS) finishes a reduced-size world. Off by default;
+    *  read by the render scale every frame, so flipping it applies at once. */
+   public static boolean fsrEnabled() {
+      read();
+      return fsrEnabled;
+   }
+
+   public static void setFsrEnabled(boolean asked) {
+      read();
+      fsrEnabled = asked;
+      write();
+      Velorium.logger().info("FSR 1 upscaling is now {}", asked ? "on" : "off");
    }
 
    /** The render scale that actually rules: the mode's, unless the mode is OFF. */
@@ -133,6 +154,8 @@ public final class UpscaleSettings {
                         sharpness = Math.max(SHARPNESS_SMALLEST, Math.min(SHARPNESS_LARGEST, Integer.parseInt(value)));
                      } catch (NumberFormatException ignored) {
                      }
+                  } else if (key.equals("fsr")) {
+                     fsrEnabled = value.equals("on") || value.equals("true");
                   }
                }
             }
@@ -141,6 +164,7 @@ public final class UpscaleSettings {
             mode = UpscaleMode.DEFAULT;
             customPercent = CUSTOM_DEFAULT;
             sharpness = SHARPNESS_DEFAULT;
+            fsrEnabled = false;
          }
       }
    }
@@ -150,7 +174,9 @@ public final class UpscaleSettings {
       if (file != null) {
          try {
             Files.createDirectories(file.getParent());
-            Files.writeString(file, "mode=" + mode.word() + "\ncustom=" + customPercent + "\nsharpness=" + sharpness + "\n", StandardCharsets.UTF_8);
+            Files.writeString(
+               file, "mode=" + mode.word() + "\ncustom=" + customPercent + "\nsharpness=" + sharpness + "\nfsr=" + (fsrEnabled ? "on" : "off") + "\n", StandardCharsets.UTF_8
+            );
          } catch (RuntimeException | IOException var2) {
             Velorium.logger().error("Velorium could not write the upscaling choice to {}", file, var2);
          }
