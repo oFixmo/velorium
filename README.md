@@ -9,6 +9,8 @@ the game's Vulkan pipeline via Sodium. One jar works on both Fabric and NeoForge
 
 Supports Minecraft 26.3 and 26.2.
 
+![Velorium showcase](media/showcase.gif)
+
 
 
 - **Author:** fixmo
