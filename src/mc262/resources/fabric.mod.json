@@ -1,0 +1,43 @@
+{
+	"schemaVersion": 1,
+	"id": "velorium",
+	"version": "0.2.0",
+	"name": "Velorium",
+	"description": "OptiFine-format shader packs, on Minecraft's native Vulkan renderer",
+	"authors": [
+		"fixmo"
+	],
+	"contact": {
+		"homepage": "https://github.com/velorum-shaders/velorum",
+		"sources": "https://github.com/velorum-shaders/velorum",
+		"issues": "https://github.com/velorum-shaders/velorum/issues"
+	},
+	"license": "LGPL-3.0-only",
+	"icon": "velorium.png",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"dev.velorium.fabric.VeloriumFabric"
+		],
+		"sodium:config_api_user": [
+			"dev.velorium.sodium.ConfigEntry"
+		]
+	},
+	"mixins": [
+		"velorium.mixins.json",
+		"velorium-game.mixins.json",
+		"velorium-fabric.mixins.json"
+	],
+	"depends": {
+		"fabricloader": ">=0.19.3",
+		"minecraft": ">=26.2 <26.3",
+		"sodium": "0.9.x",
+		"fabric-key-mapping-api-v1": "*",
+		"fabric-lifecycle-events-v1": "*"
+	},
+	"custom": {
+		"sodium:options": {
+			"mixin.features.render.world.sky": false
+		}
+	}
+}

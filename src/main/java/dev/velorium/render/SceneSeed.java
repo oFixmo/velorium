@@ -40,14 +40,14 @@ final class SceneSeed {
    private static final String LABEL = "Velorium scene seed";
    private static final String EMPTY_LABEL = "Velorium scene seed gbuffer";
    private static final int SLACK_EPSILONS = 4;
-   private static final String IN_FRONT = String.format(
+   static final String IN_FRONT = String.format(
       Locale.ROOT,
       "bool ofInFront(float live, float mask) {\n\treturn %s > abs(mask) * (%d.0 * 1.1920929e-7);\n}\n",
       ClipSpace.REVERSED.z < 0.0F ? "live - mask" : "mask - live",
       4
    );
    private static final String WRITTEN = ClipSpace.REVERSED.z < 0.0F ? ">= 0.0" : "<= 1.0";
-   private static final String REAL = ClipSpace.REVERSED.z < 0.0F ? "> 0.0" : "< 1.0";
+   static final String REAL = ClipSpace.REVERSED.z < 0.0F ? "> 0.0" : "< 1.0";
    private static final int VERTICES = 6;
    private static final String VERTEX = "#version 460 core\n\nin vec3 Position;\nin vec2 UV0;\n\nout vec2 ofTexCoord;\n\nvoid main() {\n\tofTexCoord = UV0;\n\tgl_Position = vec4(Position.xy * 2.0 - 1.0, 0.0, 1.0);\n}\n";
    private static final String FRAGMENT = String.format(

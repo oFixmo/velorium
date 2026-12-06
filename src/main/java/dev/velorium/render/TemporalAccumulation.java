@@ -45,15 +45,18 @@ public final class TemporalAccumulation {
    private static final int VERTICES = 6;
    private static final int SURFACES = 2;
    private static final float NEW_WEIGHT = 0.1F;
+   private static final float END_NEW_WEIGHT = 0.05F;
+   private static final float END_CLAMP_TIGHTEN = 0.5F;
+   private static final String END_WORLD = "minecraft:the_end";
    private static final GpuFormat FORMAT = GpuFormat.RGBA16_FLOAT;
    private static final String LABEL = "Velorium temporal accumulation";
    private static final String VERTEX = "#version 460 core\n\nin vec3 Position;\n\nvoid main() {\n\tgl_Position = vec4(Position.xy * 2.0 - 1.0, 0.0, 1.0);\n}\n";
    private static final String FRAGMENT = String.format(
-      "#version 460 core\n\nuniform sampler2D InSampler;\nuniform sampler2D PrevSampler;\nuniform sampler2D MotionSampler;\nuniform sampler2D DepthSampler;\nuniform sampler2D PrevDepthSampler;\n\nlayout(std140) uniform OfTemporal {\n\tvec2 of_InverseSize;\n\tvec2 of_InverseRenderSize;\n\tfloat of_NewWeight;\n\tfloat of_DepthTest;\n};\n\nlayout(location = 0) out vec4 ofFragData0;\n\nfloat linearDepth(float raw) {\n\treturn (raw - %s) / %s;\n}\n\nvoid main() {\n\tvec2 uv = gl_FragCoord.xy * of_InverseSize;\n\tvec4 here = texture(InSampler, uv);\n\n\tvec2 motion = texture(MotionSampler, uv).rg * of_InverseRenderSize;\n\tvec2 was = uv + motion;\n\n\t// Off screen a frame ago, so there is no history for this pixel and the fold would\n\t// be against whatever the clamp to edge hands back, which is a stripe of the border\n\t// smeared inwards along every edge the camera turns towards.\n\t//\n\t// Written as the negation of \"inside\" rather than as four outside tests, because a\n\t// NaN compares false against BOTH, so the four-test form lets a NaN coordinate\n\t// through into the history fetch while this one rejects it.\n\tif (!(was.x >= 0.0 && was.x <= 1.0 && was.y >= 0.0 && was.y <= 1.0)) {\n\t\tofFragData0 = here;\n\n\t\treturn;\n\t}\n\n\tfloat weight = of_NewWeight;\n\n\t// A surface this frame's depth says was not where the vector points last frame\n\t// has no past to fold in: what sits at that address in the history is whatever\n\t// covered it, or the far side of a corner the camera just rounded. Depth is\n\t// compared in the same reversed window the motion pass linearises with, so a\n\t// static surface under a moving camera agrees with itself to well under the\n\t// threshold and only a genuinely different surface trips it.\n\tif (of_DepthTest > 0.5) {\n\t\tfloat hereDepth = linearDepth(texture(DepthSampler, uv).r);\n\t\tfloat wasDepth = linearDepth(texture(PrevDepthSampler, was).r);\n\t\tif (abs(hereDepth - wasDepth) > max(0.01, 0.10 * hereDepth)) {\n\t\t\tweight = 1.0;\n\t\t}\n\t}\n\n\tvec3 before = texture(PrevSampler, was).rgb;\n\n\tif (weight < 1.0) {\n\t\tvec3 low = here.rgb;\n\t\tvec3 high = here.rgb;\n\t\tfor (int x = -1; x <= 1; x++) {\n\t\t\tfor (int y = -1; y <= 1; y++) {\n\t\t\t\tvec3 neighbour =\n\t\t\t\t\t\ttexture(InSampler, uv + vec2(x, y) * of_InverseSize).rgb;\n\t\t\t\tlow = min(low, neighbour);\n\t\t\t\thigh = max(high, neighbour);\n\t\t\t}\n\t\t}\n\n\t\tvec3 clamped = clamp(before, low, high);\n\n\t\t// The further the clamp had to drag the history to fit this frame's\n\t\t// neighbourhood, the less of it can be this surface, so take more of the\n\t\t// new frame: changed detail settles in a frame or two instead of trailing.\n\t\tweight = max(weight, clamp(length(clamped - before) * 3.0, 0.0, 1.0));\n\t\tbefore = clamped;\n\t}\n\n\tofFragData0 = vec4(mix(before, here.rgb, weight), here.a);\n}\n",
+      "#version 460 core\n\nuniform sampler2D InSampler;\nuniform sampler2D PrevSampler;\nuniform sampler2D MotionSampler;\nuniform sampler2D DepthSampler;\nuniform sampler2D PrevDepthSampler;\n\nlayout(std140) uniform OfTemporal {\n\tvec2 of_InverseSize;\n\tvec2 of_InverseRenderSize;\n\tfloat of_NewWeight;\n\tfloat of_DepthTest;\n\tfloat of_ClampTighten;\n};\n\nlayout(location = 0) out vec4 ofFragData0;\n\nfloat linearDepth(float raw) {\n\treturn (raw - %s) / %s;\n}\n\nvoid main() {\n\tvec2 uv = gl_FragCoord.xy * of_InverseSize;\n\tvec4 here = texture(InSampler, uv);\n\n\tvec2 motion = texture(MotionSampler, uv).rg * of_InverseRenderSize;\n\tvec2 was = uv + motion;\n\n\t// Off screen a frame ago, so there is no history for this pixel and the fold would\n\t// be against whatever the clamp to edge hands back, which is a stripe of the border\n\t// smeared inwards along every edge the camera turns towards.\n\t//\n\t// Written as the negation of \"inside\" rather than as four outside tests, because a\n\t// NaN compares false against BOTH, so the four-test form lets a NaN coordinate\n\t// through into the history fetch while this one rejects it.\n\tif (!(was.x >= 0.0 && was.x <= 1.0 && was.y >= 0.0 && was.y <= 1.0)) {\n\t\tofFragData0 = here;\n\n\t\treturn;\n\t}\n\n\tfloat weight = of_NewWeight;\n\n\t// A surface this frame's depth says was not where the vector points last frame\n\t// has no past to fold in: what sits at that address in the history is whatever\n\t// covered it, or the far side of a corner the camera just rounded. Depth is\n\t// compared in the same reversed window the motion pass linearises with, so a\n\t// static surface under a moving camera agrees with itself to well under the\n\t// threshold and only a genuinely different surface trips it.\n\tif (of_DepthTest > 0.5) {\n\t\tfloat hereDepth = linearDepth(texture(DepthSampler, uv).r);\n\t\tfloat wasDepth = linearDepth(texture(PrevDepthSampler, was).r);\n\t\tif (abs(hereDepth - wasDepth) > max(0.01, 0.10 * hereDepth)) {\n\t\t\tweight = 1.0;\n\t\t}\n\t}\n\n\tvec3 before = texture(PrevSampler, was).rgb;\n\n\tif (weight < 1.0) {\n\t\tvec3 low = here.rgb;\n\t\tvec3 high = here.rgb;\n\t\tfor (int x = -1; x <= 1; x++) {\n\t\t\tfor (int y = -1; y <= 1; y++) {\n\t\t\t\tvec3 neighbour =\n\t\t\t\t\t\ttexture(InSampler, uv + vec2(x, y) * of_InverseSize).rgb;\n\t\t\t\tlow = min(low, neighbour);\n\t\t\t\thigh = max(high, neighbour);\n\t\t\t}\n\t\t}\n\n\t\t// A tightened box (the End profile) first pulls the neighbourhood\n\t\t// range towards this frame's own value, so history that sits inside\n\t\t// a wide flat neighbourhood is still cut back towards the present.\n\t\tif (of_ClampTighten < 1.0) {\n\t\t\tlow = mix(here.rgb, low, of_ClampTighten);\n\t\t\thigh = mix(here.rgb, high, of_ClampTighten);\n\t\t}\n\n\t\tvec3 clamped = clamp(before, low, high);\n\n\t\t// The further the clamp had to drag the history to fit this frame's\n\t\t// neighbourhood, the less of it can be this surface, so take more of the\n\t\t// new frame: changed detail settles in a frame or two instead of trailing.\n\t\tweight = max(weight, clamp(length(clamped - before) * 3.0, 0.0, 1.0));\n\t\tbefore = clamped;\n\t}\n\n\tofFragData0 = vec4(mix(before, here.rgb, weight), here.a);\n}\n",
       ClipSpace.REVERSED.w,
       ClipSpace.REVERSED.z
    );
-   private static final String COPY_FRAGMENT = "#version 460 core\n\nuniform sampler2D DepthSampler;\n\nlayout(std140) uniform OfTemporal {\n\tvec2 of_InverseSize;\n\tvec2 of_InverseRenderSize;\n\tfloat of_NewWeight;\n\tfloat of_DepthTest;\n};\n\nlayout(location = 0) out vec4 ofFragData0;\n\nvoid main() {\n\tvec2 uv = gl_FragCoord.xy * of_InverseRenderSize;\n\tofFragData0 = vec4(texture(DepthSampler, uv).r, 0.0, 0.0, 1.0);\n}\n";
+   private static final String COPY_FRAGMENT = "#version 460 core\n\nuniform sampler2D DepthSampler;\n\nlayout(std140) uniform OfTemporal {\n\tvec2 of_InverseSize;\n\tvec2 of_InverseRenderSize;\n\tfloat of_NewWeight;\n\tfloat of_DepthTest;\n\tfloat of_ClampTighten;\n};\n\nlayout(location = 0) out vec4 ofFragData0;\n\nvoid main() {\n\tvec2 uv = gl_FragCoord.xy * of_InverseRenderSize;\n\tofFragData0 = vec4(texture(DepthSampler, uv).r, 0.0, 0.0, 1.0);\n}\n";
    private static final ShaderSource SOURCE = GraphicsApi.source(
       (id, type) -> {
          if (type == ShaderType.FRAGMENT) {
@@ -79,6 +82,7 @@ public final class TemporalAccumulation {
    private boolean depthPrimed;
    private boolean announced;
    private boolean announcedMissing;
+   private String foldedWorld;
 
    public static boolean wanted() {
       if (wanted == null) {
@@ -123,7 +127,8 @@ public final class TemporalAccumulation {
       int width,
       int height,
       int renderWidth,
-      int renderHeight
+      int renderHeight,
+      String world
    ) {
       if (!wanted()) {
          return null;
@@ -143,7 +148,20 @@ public final class TemporalAccumulation {
             return null;
          } else {
             int into = 1 - this.current;
-            float weight = this.primed ? 0.1F : 1.0F;
+            if (world == null ? this.foldedWorld != null : !world.equals(this.foldedWorld)) {
+               // The history belongs to another dimension: what it holds is
+               // that dimension's last frame, and folding it into this one
+               // blends two worlds wherever their depths happen to agree.
+               // Start this dimension unprimed instead, the state a resize
+               // already gives the fold, and let it prime on this frame.
+               this.primed = false;
+               this.depthPrimed = false;
+               this.foldedWorld = world;
+            }
+
+            boolean end = END_WORLD.equals(world);
+            float baseWeight = end ? END_NEW_WEIGHT : NEW_WEIGHT;
+            float weight = this.primed ? baseWeight : 1.0F;
             boolean depthReady = depth != null && this.ensureDepth(renderWidth, renderHeight);
             boolean depthTest = this.primed && this.depthPrimed && depthReady;
             this.block.rotate();
@@ -154,7 +172,8 @@ public final class TemporalAccumulation {
                   .putVec2(1.0F / width, 1.0F / height)
                   .putVec2(1.0F / renderWidth, 1.0F / renderHeight)
                   .putFloat(weight)
-                  .putFloat(depthTest ? 1.0F : 0.0F);
+                  .putFloat(depthTest ? 1.0F : 0.0F)
+                  .putFloat(end ? END_CLAMP_TIGHTEN : 1.0F);
             } catch (Throwable var19) {
                if (mapped != null) {
                   try {
@@ -213,7 +232,7 @@ public final class TemporalAccumulation {
                Velorium.logger()
                   .info(
                      "Temporal fold armed: {}x{} folded from a {}x{} world, {} of each new frame, reprojected by the engine's motion vectors, with a depth test against last frame for disocclusion",
-                     new Object[]{width, height, renderWidth, renderHeight, 0.1F}
+                     new Object[]{width, height, renderWidth, renderHeight, baseWeight}
                   );
             }
 
@@ -248,6 +267,7 @@ public final class TemporalAccumulation {
       this.current = 0;
       this.primed = false;
       this.depthPrimed = false;
+      this.foldedWorld = null;
    }
 
    /** Keeps the surface that holds last frame's depth at render size the right size. */

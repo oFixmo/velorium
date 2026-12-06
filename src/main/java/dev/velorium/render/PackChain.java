@@ -118,6 +118,8 @@ public final class PackChain {
    private final Set<TargetSurface> currentChains = new HashSet<>();
    private final Vector4f fogClear = new Vector4f(0.0F, 0.0F, 0.0F, 1.0F);
    private final SceneSeed seed;
+   private final FallbackFrame fallback;
+   private boolean saidFallback;
    private final ChainPresent present;
    private final boolean seedEnabled;
    private final FeatureLayer features;
@@ -216,6 +218,7 @@ public final class PackChain {
          .filter(where -> !this.holdsIntegers(where.target()))
          .map(where -> new SceneSeed(where, this.targets.format(where.target()), this.seedExtras(chain, where)))
          .orElse(null);
+      this.fallback = this.seed != null && seedEnabled ? new FallbackFrame() : null;
       this.present = chain.chain().present().filter(where -> this.targets.has(where.target())).map(ChainPresent::new).orElse(null);
       this.features = this.featuresInto()
          .filter(into -> !this.holdsIntegers(into.target()))
@@ -590,6 +593,10 @@ public final class PackChain {
 
    private void closeFrame() {
       GeometryHold.flush(() -> "the frame before it closing");
+      if (this.fallback != null) {
+         this.fallback.forget();
+      }
+
       this.advanced = false;
       this.opened = false;
       this.begun = false;
@@ -668,6 +675,9 @@ public final class PackChain {
                return null;
             } else {
                boolean seeding = this.seed != null && this.seedEnabled && this.seed.prepare(device);
+               if (seeding && this.fallback != null) {
+                  this.fallback.prepare(device);
+               }
                if (!this.filled) {
                   this.filled = true;
                   this.announce(main, seeding);
@@ -1166,6 +1176,10 @@ public final class PackChain {
                this.present.draw(device.createCommandEncoder(), this.quad, ready.mainView(), this.targets);
             }
 
+            if (this.fallback != null && this.fallback.captured()) {
+               this.fallback.composite(device.createCommandEncoder(), this.quad, ready.mainView());
+            }
+
             this.targets.copyBack(device.createCommandEncoder(), this.chain.chain().swapBack());
          }
       }
@@ -1191,6 +1205,37 @@ public final class PackChain {
    private void paintSeed(CommandEncoder encoder, PackChain.Ready ready) {
       this.seeded = true;
       this.drawSeed(encoder, ready.mainView(), ready.depthView());
+      if (this.fallback != null && this.fallbackWanted()) {
+         GpuTextureView covered = this.targets.coverage();
+         GpuTextureView distantServed = this.distant.served();
+         this.fallback
+            .capture(
+               encoder,
+               this.quad,
+               ready.mainView(),
+               covered == null ? this.targets.unwritten() : covered,
+               ready.depthView(),
+               distantServed == null ? this.targets.unwritten() : distantServed
+            );
+      }
+   }
+
+   private boolean fallbackWanted() {
+      boolean refused = this.terrain.programs().stream().anyMatch(program -> !program.servable())
+         || this.families
+            .stream()
+            .filter(family -> !(family instanceof DistantDraw))
+            .flatMap(family -> family.programs().stream())
+            .anyMatch(program -> !program.servable());
+      if (refused && !this.saidFallback) {
+         this.saidFallback = true;
+         Velorium.logger()
+            .info(
+               "One or more of this pack's geometry programs keep the game's own shader, as their lines above say, so the game's drawing of them is kept exactly as the game lit it and laid over the pack's finished picture at the end of the frame, instead of being lit a second time by the pack from gbuffer companions those pixels never wrote"
+            );
+      }
+
+      return refused;
    }
 
    private void drawSeed(CommandEncoder encoder, GpuTextureView mainView, GpuTextureView depthView) {
@@ -1612,6 +1657,10 @@ public final class PackChain {
 
       CustomImages.clear();
       TerrainSampler.breaksAnisotropy(false);
+      if (this.fallback != null) {
+         this.fallback.close();
+      }
+
       this.compute.close();
       this.targets.release();
       if (this.features != null) {

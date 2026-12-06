@@ -1,0 +1,17 @@
+{
+	"required": true,
+	"minVersion": "0.8.5",
+	"package": "dev.velorium.mixin.game",
+	"compatibilityLevel": "JAVA_21",
+	"injectors": {
+		"defaultRequire": 1
+	},
+	"client": [
+		"GameRendererHandMixin",
+		"GameRendererTransparencyMixin",
+		"LevelRendererMainPassMixin",
+		"SkyRendererMixin",
+		"VulkanRenderPipelineAccessor",
+		"ItemInHandRendererMixin"
+	]
+}

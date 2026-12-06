@@ -376,7 +376,8 @@ public final class RenderScale {
             main.width,
             main.height,
             scaled.width,
-            scaled.height
+            scaled.height,
+            PackPlace.world()
          );
          return folded == null ? upscaled.view() : folded;
       } else {

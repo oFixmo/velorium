@@ -167,10 +167,6 @@ public final class TerrainProgram extends FamilyProgram {
       this.body.sampler(sampler);
    }
 
-   boolean servable() {
-      return this.body.servable();
-   }
-
    boolean covers() {
       return this.body.covers();
    }
