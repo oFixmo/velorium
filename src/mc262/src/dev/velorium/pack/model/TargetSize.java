@@ -1,0 +1,69 @@
+package dev.velorium.pack.model;
+
+import java.util.Map;
+import java.util.Optional;
+
+public record TargetSize(boolean relative, float width, float height) {
+   private static final int MAX_SUBSTITUTIONS = 8;
+   public static final int MAX_DIMENSION = 16384;
+   private static final TargetSize SCREEN = new TargetSize(true, 1.0F, 1.0F);
+
+   public static TargetSize ofScreen() {
+      return SCREEN;
+   }
+
+   public static Optional<TargetSize> parse(String value, Map<String, String> defines) {
+      String[] parts = value.trim().split(" ", -1);
+      if (parts.length != 2) {
+         return Optional.empty();
+      } else {
+         String horizontal = substitute(parts[0], defines);
+         String vertical = substitute(parts[1], defines);
+         boolean relative = horizontal.contains(".");
+         if (relative != vertical.contains(".")) {
+            return Optional.empty();
+         } else {
+            try {
+               return Optional.of(new TargetSize(relative, Float.parseFloat(horizontal), Float.parseFloat(vertical)));
+            } catch (NumberFormatException var7) {
+               return Optional.empty();
+            }
+         }
+      }
+   }
+
+   public int width(int screenWidth) {
+      return this.scale(screenWidth, this.width);
+   }
+
+   public int height(int screenHeight) {
+      return this.scale(screenHeight, this.height);
+   }
+
+   public boolean full() {
+      return this.relative && this.width == 1.0F && this.height == 1.0F;
+   }
+
+   private int scale(int screen, float value) {
+      return Math.clamp(this.relative ? (long)(screen * value) : (long)value, 1, 16384);
+   }
+
+   public boolean overCap() {
+      return !this.relative && (this.width > 16384.0F || this.height > 16384.0F);
+   }
+
+   private static String substitute(String token, Map<String, String> defines) {
+      String current = token.trim();
+
+      for (int step = 0; step < 8; step++) {
+         String next = defines.get(current);
+         if (next == null) {
+            return current;
+         }
+
+         current = next.trim();
+      }
+
+      return current;
+   }
+}

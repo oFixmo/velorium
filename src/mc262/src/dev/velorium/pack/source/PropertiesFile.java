@@ -1,0 +1,119 @@
+package dev.velorium.pack.source;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+public final class PropertiesFile {
+   private static final Pattern DIRECTIVE = Pattern.compile("^\\s*#\\s*(if|ifdef|ifndef|else|elif|endif)\\b.*$");
+   private static final Pattern DEFINE = Pattern.compile("^\\s*#define\\s+([A-Za-z_]\\w*)(.*)$");
+   private static final Pattern UNDEF = Pattern.compile("^\\s*#undef\\s+([A-Za-z_]\\w*).*$");
+   private final String name;
+   private final List<String> lines;
+
+   private PropertiesFile(String name, List<String> lines) {
+      this.name = name;
+      this.lines = lines;
+   }
+
+   public static PropertiesFile read(ShaderPackSource source, String name) throws IOException {
+      Optional<Path> file = source.file(name);
+      return file.isEmpty() ? new PropertiesFile(name, List.of()) : new PropertiesFile(name, List.copyOf(source.readLines(file.get())));
+   }
+
+   public String name() {
+      return this.name;
+   }
+
+   public boolean present() {
+      return !this.lines.isEmpty();
+   }
+
+   public void walk(Map<String, String> defines, Consumer<String> line) {
+      walk(this.lines, defines, line);
+   }
+
+   public void walkDefining(Map<String, String> defines, BiConsumer<String, Map<String, String>> line) {
+      walkDefining(this.lines, defines, line);
+   }
+
+   static void walk(List<String> lines, Map<String, String> defines, Consumer<String> line) {
+      walkDefining(lines, defines, (text, var2x) -> line.accept(text));
+   }
+
+   static void walkDefining(List<String> lines, Map<String, String> defines, BiConsumer<String, Map<String, String>> line) {
+      Map<String, String> live = new LinkedHashMap<>(defines);
+      ConditionStack conditions = new ConditionStack();
+      StringBuilder joined = null;
+
+      for (String text : lines) {
+         Matcher directive = DIRECTIVE.matcher(text);
+         if (directive.matches()) {
+            apply(directive.group(1), text, conditions, live);
+         } else if (conditions.active()) {
+            Matcher defined = DEFINE.matcher(text);
+            if (defined.matches()) {
+               live.put(defined.group(1), defined.group(2).replaceFirst("//.*$", "").trim());
+            } else {
+               Matcher undefined = UNDEF.matcher(text);
+               if (undefined.matches()) {
+                  live.remove(undefined.group(1));
+               } else {
+                  boolean continues = text.endsWith("\\");
+                  String body = continues ? text.substring(0, text.length() - 1) : text;
+                  if (joined == null) {
+                     joined = new StringBuilder(body);
+                  } else {
+                     joined.append(' ').append(body.stripLeading());
+                  }
+
+                  if (!continues) {
+                     line.accept(joined.toString(), live);
+                     joined = null;
+                  }
+               }
+            }
+         }
+      }
+
+      if (joined != null) {
+         line.accept(joined.toString(), live);
+      }
+   }
+
+   private static void apply(String keyword, String line, ConditionStack conditions, Map<String, String> defines) {
+      switch (keyword) {
+         case "ifdef":
+         case "ifndef":
+            Matcher name = IncludeExpander.DEFINED_NAME.matcher(line.replaceFirst("^\\s*#\\s*\\w+", ""));
+            conditions.ifDirective(!name.matches() || keyword.equals("ifdef") == defines.containsKey(name.group(1)));
+            break;
+         case "if":
+            conditions.ifDirective(decide(after(line), defines));
+            break;
+         case "elif":
+            conditions.elifDirective(() -> decide(after(line), defines));
+            break;
+         case "else":
+            conditions.elseDirective();
+            break;
+         default:
+            conditions.endifDirective();
+      }
+   }
+
+   private static boolean decide(String expression, Map<String, String> defines) {
+      return !expression.isBlank() && PreprocessorExpression.evaluate(expression, defines).orElse(true);
+   }
+
+   private static String after(String line) {
+      return line.replaceAll("^\\s*#\\s*\\w+\\s*", "");
+   }
+}
