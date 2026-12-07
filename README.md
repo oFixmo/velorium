@@ -14,7 +14,7 @@ Supports Minecraft 26.3 and 26.2.
 
 
 - **Author:** fixmo
-- **License:** LGPL-3.0-only (see `LICENSE`; third-party attributions in `NOTICE`)
+- **License:** All Rights Reserved (ARR) (see `LICENSE`; third-party attributions in `NOTICE`)
 - **Minecraft:** 26.3 (client only)
 
 ## What it does
@@ -50,7 +50,7 @@ Supports Minecraft 26.3 and 26.2.
 - Fabric Loader ≥ 0.19.3 **or** NeoForge 26.3.x
 - On Fabric: Fabric API (key-mapping and lifecycle modules)
 
-## Status — 0.2.5 (2026-12-06)
+## Status — 0.2.6 (2026-12-06)
 
 Velorium is in active development. Current state, stated plainly:
 

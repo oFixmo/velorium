@@ -12,7 +12,7 @@
 		"sources": "https://github.com/velorum-shaders/velorum",
 		"issues": "https://github.com/velorum-shaders/velorum/issues"
 	},
-	"license": "LGPL-3.0-only",
+	"license": "All Rights Reserved",
 	"icon": "velorium.png",
 	"environment": "client",
 	"entrypoints": {

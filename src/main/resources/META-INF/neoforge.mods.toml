@@ -1,6 +1,6 @@
 modLoader = "javafml"
 loaderVersion = "[4,)"
-license = "LGPL-3.0-only"
+license = "All Rights Reserved"
 issueTrackerURL = "https://github.com/velorum-shaders/velorum/issues"
 
 [[mods]]
